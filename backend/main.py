@@ -32,62 +32,51 @@ app = FastAPI(lifespan=lifespan)
 def seed_database(db: Session):
     db.execute(text("TRUNCATE TABLE company_collections CASCADE;"))
     db.execute(text("TRUNCATE TABLE companies CASCADE;"))
-    db.execute(text("TRUNCATE TABLE company_collection_associations CASCADE;"))
     db.execute(
         text("""
-    DROP TRIGGER IF EXISTS throttle_updates_trigger ON company_collection_associations;
+    DROP TRIGGER IF EXISTS throttle_updates_trigger ON companies;
     """)
     )
     db.commit()
 
-    companies = [
-        database.Company(company_name=randomname.get_name().replace("-", " ").title())
-        for _ in range(10000)
-    ]
-    db.bulk_save_objects(companies)
-    db.commit()
-
+    # Create collections first
     my_list = database.CompanyCollection(collection_name="My List")
-    db.add(my_list)
-    db.commit()
-
-    associations = [
-        database.CompanyCollectionAssociation(
-            company_id=company.id, collection_id=my_list.id
-        )
-        for company in db.query(database.Company).limit(50000).all()
-    ]
-    db.bulk_save_objects(associations)
-    db.commit()
-
     liked_companies = database.CompanyCollection(collection_name="Liked Companies List")
+    companies_to_ignore = database.CompanyCollection(collection_name="Companies to Ignore List")
+
+    db.add(my_list)
     db.add(liked_companies)
-    db.commit()
-
-    associations = [
-        database.CompanyCollectionAssociation(
-            company_id=company.id, collection_id=liked_companies.id
-        )
-        for company in db.query(database.Company).limit(10).all()
-    ]
-    db.bulk_save_objects(associations)
-    db.commit()
-
-    companies_to_ignore = database.CompanyCollection(
-        collection_name="Companies to Ignore List"
-    )
     db.add(companies_to_ignore)
     db.commit()
 
-    associations = [
-        database.CompanyCollectionAssociation(
-            company_id=company.id, collection_id=companies_to_ignore.id
-        )
-        for company in db.query(database.Company).limit(50).all()
-    ]
-    db.bulk_save_objects(associations)
+    # Create companies and assign them to collections
+    companies = []
+
+    # First 10,000 companies go to "My List"
+    for i in range(10000):
+        companies.append(database.Company(
+            company_name=randomname.get_name().replace("-", " ").title(),
+            collection_id=my_list.id
+        ))
+
+    # Next 10 companies go to "Liked Companies List" (also in My List)
+    for i in range(10):
+        companies.append(database.Company(
+            company_name=randomname.get_name().replace("-", " ").title(),
+            collection_id=liked_companies.id
+        ))
+
+    # Next 50 companies go to "Companies to Ignore List"
+    for i in range(50):
+        companies.append(database.Company(
+            company_name=randomname.get_name().replace("-", " ").title(),
+            collection_id=companies_to_ignore.id
+        ))
+
+    db.bulk_save_objects(companies)
     db.commit()
 
+    # Create throttle trigger for companies table
     db.execute(
         text("""
 CREATE OR REPLACE FUNCTION throttle_updates()
@@ -103,7 +92,7 @@ $$ LANGUAGE plpgsql;
     db.execute(
         text("""
 CREATE TRIGGER throttle_updates_trigger
-BEFORE INSERT ON company_collection_associations
+BEFORE INSERT ON companies
 FOR EACH ROW
 EXECUTE FUNCTION throttle_updates();
     """)
