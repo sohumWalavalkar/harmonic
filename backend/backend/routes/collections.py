@@ -51,15 +51,14 @@ def get_company_collection_by_id(
     db: Session = Depends(database.get_db),
 ):
     query = (
-        db.query(database.CompanyCollectionAssociation, database.Company)
-        .join(database.Company)
-        .filter(database.CompanyCollectionAssociation.collection_id == collection_id)
+        db.query(database.Company)
+        .filter(database.Company.collection_id == collection_id)
     )
 
-    total_count = query.with_entities(func.count()).scalar()
+    total_count = query.count()
 
     results = query.offset(offset).limit(limit).all()
-    companies = fetch_companies_with_liked(db, [company.id for _, company in results])
+    companies = fetch_companies_with_liked(db, [company.id for company in results])
 
     return CompanyCollectionOutput(
         id=collection_id,

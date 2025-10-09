@@ -30,30 +30,17 @@ def fetch_companies_with_liked(
         .first()
     )
 
-    liked_associations = (
-        db.query(database.CompanyCollectionAssociation)
-        .filter(database.Company.id.in_(company_ids))
-        .filter(
-            database.CompanyCollectionAssociation.collection_id == liked_list.id,
-        )
-        .all()
-    )
-
-    liked_companies = {association.company_id for association in liked_associations}
-
     companies = (
         db.query(database.Company).filter(database.Company.id.in_(company_ids)).all()
     )
-
-    results = [(company, company.id in liked_companies) for company in companies]
 
     return [
         CompanyOutput(
             id=company.id,
             company_name=company.company_name,
-            liked=True if liked else False,
+            liked=company.collection_id == liked_list.id if liked_list else False,
         )
-        for company, liked in results
+        for company in companies
     ]
 
 

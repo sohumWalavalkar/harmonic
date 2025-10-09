@@ -49,6 +49,7 @@ class Company(Base):
     )
     id = Column(Integer, primary_key=True, index=True)
     company_name = Column(String, index=True)
+    collection_id = Column(UUID(as_uuid=True), ForeignKey("company_collections.id"), nullable=True)
 
 class CompanyCollection(Base):
     __tablename__ = "company_collections"
@@ -59,17 +60,4 @@ class CompanyCollection(Base):
     id: Column[uuid.UUID] = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     collection_name = Column(String, index=True)
 
-class CompanyCollectionAssociation(Base):
-    __tablename__ = "company_collection_associations"
-
-    __table_args__ = (
-        UniqueConstraint('company_id', 'collection_id', name='uq_company_collection'),
-    )
-    
-    created_at: Union[datetime, Column[datetime]] = Column(
-        DateTime, default=datetime.utcnow, server_default=func.now(), nullable=False
-    )
-    id = Column(Integer, primary_key=True, index=True)
-    company_id = Column(Integer, ForeignKey("companies.id"))
-    collection_id = Column(UUID(as_uuid=True), ForeignKey("company_collections.id"))
 
