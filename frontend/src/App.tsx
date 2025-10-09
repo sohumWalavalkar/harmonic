@@ -7,9 +7,12 @@ import CompanyTable from "./components/CompanyTable";
 import { getCollectionsMetadata } from "./utils/jam-api";
 import useApi from "./utils/useApi";
 
-const darkTheme = createTheme({
+const lightTheme = createTheme({
   palette: {
-    mode: "dark",
+    mode: "light",
+    primary: {
+      main: "#ff6b35", // Orange color
+    },
   },
 });
 
@@ -28,7 +31,7 @@ function App() {
   }, [selectedCollectionId]);
 
   return (
-    <ThemeProvider theme={darkTheme}>
+    <ThemeProvider theme={lightTheme}>
       <CssBaseline />
       <div className="mx-8">
         <div className="font-bold text-xl border-b p-2 mb-4 text-left">
@@ -43,9 +46,9 @@ function App() {
               {collectionResponse?.map((collection) => {
                 return (
                   <div
-                    className={`py-1 pl-4 hover:cursor-pointer hover:bg-orange-300 ${
+                    className={`py-1 pl-4 hover:cursor-pointer hover:bg-orange-100 ${
                       selectedCollectionId === collection.id &&
-                      "bg-orange-500 font-bold"
+                      "bg-orange-500 font-bold text-white"
                     }`}
                     onClick={() => {
                       setSelectedCollectionId(collection.id);
