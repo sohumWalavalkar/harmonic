@@ -1,7 +1,7 @@
 import CssBaseline from "@mui/material/CssBaseline";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { useEffect, useState } from "react";
-import CompanyTable from "./components/CompanyTable";
+import KanbanBoardComponent from "./components/KanbanBoard";
 import { getCollectionsMetadata } from "./utils/jam-api";
 import useApi from "./utils/useApi";
 
@@ -60,7 +60,7 @@ function App() {
           </div>
           <div className="w-4/5 ml-4">
             {selectedCollectionId && (
-              <CompanyTable selectedCollectionId={selectedCollectionId} />
+              <KanbanBoardComponent selectedCollectionId={selectedCollectionId} />
             )}
           </div>
         </div>
