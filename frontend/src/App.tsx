@@ -3,6 +3,20 @@ import KanbanBoardComponent from "./components/KanbanBoard";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, ICompany, ICollection } from "./utils/jam-api";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "./components/ui/sidebar";
 
 // Extended company interface for kanban compatibility
 interface CompanyKanbanItem extends Omit<ICompany, 'id'> {
@@ -200,52 +214,61 @@ function App() {
 
   return (
     <ThemeProvider>
-      <div className="mx-8">
-        <div className="font-bold text-xl border-b p-2 mb-4 text-left flex justify-between items-center">
-          <span>Harmonic Jam</span>
-          <ThemeToggle />
+      <SidebarProvider>
+        <div className="flex min-h-screen w-full">
+          <Sidebar variant="inset">
+            <SidebarHeader>
+              <div className="flex items-center gap-2 px-2">
+                <span className="font-bold text-lg text-orange-500">Harmonic Jam</span>
+              </div>
+            </SidebarHeader>
+            <SidebarContent>
+              <SidebarGroup>
+                <SidebarGroupLabel>Collections</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {collections?.map((collection) => (
+                      <SidebarMenuItem key={collection.id}>
+                        <SidebarMenuButton
+                          isActive={selectedCollectionId === collection.id}
+                          onClick={() => {
+                            setSelectedCollectionId(collection.id);
+                          }}
+                        >
+                          {collection.collection_name}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </SidebarContent>
+          </Sidebar>
+          <SidebarInset>
+            <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+              <SidebarTrigger className="-ml-1" />
+              <div className="ml-auto">
+                <ThemeToggle />
+              </div>
+            </header>
+            <div className="flex flex-1 flex-col gap-4 p-4">
+              <KanbanBoardComponent
+                collections={collections}
+                companies={companies}
+                selectedCompanies={selectedCompanies}
+                pendingOperations={pendingOperations}
+                error={error}
+                loading={loading}
+                onMoveCompany={handleMoveCompany}
+                onMoveSelectedCompanies={handleMoveSelectedCompanies}
+                onCompanySelect={handleCompanySelect}
+                onSelectAll={handleSelectAll}
+                onClearError={handleClearError}
+              />
+            </div>
+          </SidebarInset>
         </div>
-      <div className="flex">
-        <div className="w-1/5">
-          <p className=" font-bold border-b mb-2 pb-2 text-left">
-            Collections
-          </p>
-          <div className="flex flex-col gap-2 text-left">
-            {collections?.map((collection) => {
-              return (
-                <div
-                  key={collection.id}
-                  className={`py-1 pl-4 hover:cursor-pointer hover:bg-orange-100 ${
-                    selectedCollectionId === collection.id &&
-                    "bg-orange-500 font-bold text-white"
-                  }`}
-                  onClick={() => {
-                    setSelectedCollectionId(collection.id);
-                  }}
-                >
-                  {collection.collection_name}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        <div className="w-4/5 ml-4">
-          <KanbanBoardComponent
-            collections={collections}
-            companies={companies}
-            selectedCompanies={selectedCompanies}
-            pendingOperations={pendingOperations}
-            error={error}
-            loading={loading}
-            onMoveCompany={handleMoveCompany}
-            onMoveSelectedCompanies={handleMoveSelectedCompanies}
-            onCompanySelect={handleCompanySelect}
-            onSelectAll={handleSelectAll}
-            onClearError={handleClearError}
-          />
-        </div>
-      </div>
-      </div>
+      </SidebarProvider>
     </ThemeProvider>
   );
 }
