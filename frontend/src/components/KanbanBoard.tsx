@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import {
   KanbanBoard,
   KanbanCard,
@@ -10,60 +10,45 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { getCollectionsById, getCollectionsMetadata, ICompany, ICollection } from "../utils/jam-api";
+import { ICollection } from "../utils/jam-api";
 
-interface CompanyKanbanItem extends Omit<ICompany, 'id'> {
-  id: string; // Convert to string for kanban compatibility
+// Extended company interface for kanban compatibility
+interface CompanyKanbanItem {
+  id: string;
   column: string;
-  name: string; // Add name property for kanban compatibility
-  [key: string]: unknown; // Add index signature for kanban compatibility
+  name: string;
+  company_name: string;
+  liked: boolean;
+  [key: string]: unknown;
 }
 
-const KanbanBoardComponent = () => {
-  const [companies, setCompanies] = useState<CompanyKanbanItem[]>([]);
-  const [collections, setCollections] = useState<ICollection[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [selectedCompanies, setSelectedCompanies] = useState<Set<number>>(new Set());
-  const [pendingOperations, setPendingOperations] = useState<Map<string, boolean>>(new Map());
-  const [error, setError] = useState<string | null>(null);
+interface KanbanBoardComponentProps {
+  collections: ICollection[];
+  companies: CompanyKanbanItem[];
+  selectedCompanies: Set<number>;
+  pendingOperations: Map<string, boolean>;
+  error: string | null;
+  loading: boolean;
+  onMoveCompany: (companyId: string, newCollectionId: string) => Promise<void>;
+  onMoveSelectedCompanies: (targetCollectionId: string) => Promise<void>;
+  onCompanySelect: (companyId: string, checked: boolean) => void;
+  onSelectAll: (columnId: string, checked: boolean) => void;
+  onClearError: () => void;
+}
 
-  // Load all collections and their companies
-  useEffect(() => {
-    const loadAllData = async () => {
-      setLoading(true);
-      try {
-        // Get all collections
-        const collectionsResponse = await getCollectionsMetadata();
-        setCollections(collectionsResponse);
-
-        // Load companies from all collections
-        const allCompanies: CompanyKanbanItem[] = [];
-
-        for (const collection of collectionsResponse) {
-          try {
-            const response = await getCollectionsById(collection.id, 0, 100); // Load first 100 companies from each collection
-            const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
-              ...company,
-              id: company.id.toString(), // Convert to string for kanban compatibility
-              column: collection.id, // Map collection ID to column
-              name: company.company_name, // Add name property for kanban compatibility
-            }));
-            allCompanies.push(...kanbanItems);
-          } catch (error) {
-            console.error(`Error loading companies for collection ${collection.collection_name}:`, error);
-          }
-        }
-
-        setCompanies(allCompanies);
-      } catch (error) {
-        console.error("Error loading data:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadAllData();
-  }, []);
+const KanbanBoardComponent = ({
+  collections,
+  companies,
+  selectedCompanies,
+  pendingOperations,
+  error,
+  loading,
+  onMoveCompany,
+  onMoveSelectedCompanies,
+  onCompanySelect,
+  onSelectAll,
+  onClearError,
+}: KanbanBoardComponentProps) => {
 
   // Create columns from collections
   const columns = collections.map(collection => ({
@@ -72,36 +57,8 @@ const KanbanBoardComponent = () => {
     color: getColumnColor(collection.collection_name),
   }));
 
-  // Handle individual company selection
-  const handleCompanySelect = (companyId: string, checked: boolean) => {
-    const newSelected = new Set(selectedCompanies);
-    if (checked) {
-      newSelected.add(parseInt(companyId));
-    } else {
-      newSelected.delete(parseInt(companyId));
-    }
-    setSelectedCompanies(newSelected);
-  };
-
-  // Handle select all for a column
-  const handleSelectAll = (columnId: string, checked: boolean) => {
-    const columnCompanies = companies.filter(company => company.column === columnId);
-    const newSelected = new Set(selectedCompanies);
-
-    columnCompanies.forEach(company => {
-      const numericId = parseInt(company.id);
-      if (checked) {
-        newSelected.add(numericId);
-      } else {
-        newSelected.delete(numericId);
-      }
-    });
-
-    setSelectedCompanies(newSelected);
-  };
-
-  // Optimistic UI update for drag and drop
-  const handleOptimisticMove = useCallback(async (event: DragEndEvent) => {
+  // Handle drag and drop - purely presentational, calls back to App
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
     const { active, over } = event;
 
     if (!over || active.id === over.id) {
@@ -119,109 +76,13 @@ const KanbanBoardComponent = () => {
       activeItem.column;
 
     if (activeItem.column === targetColumn) {
-      // Same column - just reorder
-      const newData = [...companies];
-      const oldIndex = newData.findIndex((item) => item.id.toString() === active.id);
-      const newIndex = newData.findIndex((item) => item.id.toString() === over.id);
-
-      if (oldIndex !== -1 && newIndex !== -1) {
-        [newData[oldIndex], newData[newIndex]] = [newData[newIndex], newData[oldIndex]];
-        setCompanies(newData);
-      }
+      // Same column - just reorder (no API call needed for now)
       return;
     }
 
-    // Different column - optimistic update
-    const operationId = `move-${active.id}-${Date.now()}`;
-    setPendingOperations(prev => new Map(prev).set(operationId, true));
-    setError(null);
-
-    // Store original state for rollback
-    const originalData = [...companies];
-
-    // Optimistically update UI immediately
-    const optimisticData = companies.map(company => {
-      if (company.id.toString() === active.id) {
-        return { ...company, column: targetColumn };
-      }
-      return company;
-    });
-    setCompanies(optimisticData);
-
-    try {
-      // TODO: Replace with actual API call when backend supports it
-      // await moveCompanyToCollection(activeItem.id, targetColumn);
-
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // Success - remove pending operation
-      setPendingOperations(prev => {
-        const newMap = new Map(prev);
-        newMap.delete(operationId);
-        return newMap;
-      });
-
-    } catch (error) {
-      // Rollback on error
-      setCompanies(originalData);
-      setError(`Failed to move ${activeItem.company_name}. Please try again.`);
-
-      setPendingOperations(prev => {
-        const newMap = new Map(prev);
-        newMap.delete(operationId);
-        return newMap;
-      });
-    }
-  }, [companies, collections]);
-
-  // Handle moving selected companies to another collection
-  const handleMoveSelected = async (targetColumnId: string) => {
-    if (selectedCompanies.size === 0) return;
-
-    const operationId = `bulk-move-${Date.now()}`;
-    setPendingOperations(prev => new Map(prev).set(operationId, true));
-    setError(null);
-
-    // Store original state for rollback
-    const originalData = [...companies];
-
-    // Optimistically update UI immediately
-    const optimisticData = companies.map(company => {
-      if (selectedCompanies.has(parseInt(company.id))) {
-        return { ...company, column: targetColumnId };
-      }
-      return company;
-    });
-    setCompanies(optimisticData);
-    setSelectedCompanies(new Set());
-
-    try {
-      // TODO: Replace with actual API call when backend supports bulk operations
-      // await moveCompaniesToCollection(Array.from(selectedCompanies), targetColumnId);
-
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
-      setPendingOperations(prev => {
-        const newMap = new Map(prev);
-        newMap.delete(operationId);
-        return newMap;
-      });
-
-    } catch (error) {
-      // Rollback on error
-      setCompanies(originalData);
-      setSelectedCompanies(new Set(Array.from(selectedCompanies))); // Restore selection
-      setError(`Failed to move ${selectedCompanies.size} companies. Please try again.`);
-
-      setPendingOperations(prev => {
-        const newMap = new Map(prev);
-        newMap.delete(operationId);
-        return newMap;
-      });
-    }
-  };
+    // Different column - call back to App to handle the move
+    await onMoveCompany(activeItem.id, targetColumn);
+  }, [companies, collections, onMoveCompany]);
 
   // Get color for column based on collection name
   function getColumnColor(collectionName: string): string {
@@ -256,7 +117,7 @@ const KanbanBoardComponent = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setError(null)}
+                  onClick={onClearError}
                   className="text-red-700 border-red-300 hover:bg-red-50"
                 >
                   Dismiss
@@ -270,14 +131,14 @@ const KanbanBoardComponent = () => {
       {/* Selection Controls */}
       <div className="mb-4 flex gap-2">
         <Button
-          onClick={() => handleMoveSelected("liked-companies")}
+          onClick={() => onMoveSelectedCompanies("liked-companies")}
           disabled={selectedCompanies.size === 0 || hasPendingOperations}
           variant="outline"
         >
           {hasPendingOperations ? "Processing..." : `Move Selected to Liked (${selectedCompanies.size})`}
         </Button>
         <Button
-          onClick={() => handleMoveSelected("companies-to-ignore")}
+          onClick={() => onMoveSelectedCompanies("companies-to-ignore")}
           disabled={selectedCompanies.size === 0 || hasPendingOperations}
           variant="outline"
         >
@@ -289,7 +150,7 @@ const KanbanBoardComponent = () => {
       <KanbanProvider
         columns={columns}
         data={companies}
-        onDragEnd={handleOptimisticMove}
+        onDragEnd={handleDragEnd}
       >
         {(column) => {
           const columnCompanies = companies.filter(company => company.column === column.id);
@@ -319,7 +180,7 @@ const KanbanBoardComponent = () => {
                           el.indeterminate = someSelected && !allSelected;
                         }
                       }}
-                      onCheckedChange={(checked) => handleSelectAll(column.id, checked as boolean)}
+                      onCheckedChange={(checked) => onSelectAll(column.id, checked as boolean)}
                     />
                     <span className="text-xs text-muted-foreground">Select All</span>
                   </div>
@@ -345,7 +206,7 @@ const KanbanBoardComponent = () => {
                         <Checkbox
                           checked={selectedCompanies.has(parseInt(company.id))}
                           disabled={hasPendingOperations}
-                          onCheckedChange={(checked) => handleCompanySelect(company.id, checked as boolean)}
+                          onCheckedChange={(checked) => onCompanySelect(company.id, checked as boolean)}
                         />
                         <div className="flex-1">
                           <p className="m-0 font-medium text-sm">{company.company_name}</p>
