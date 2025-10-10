@@ -10,6 +10,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { ICollection } from "../utils/jam-api";
 
 // Extended company interface for kanban compatibility
@@ -132,22 +133,12 @@ const KanbanBoardComponent = ({
         </div>
       )}
 
-      {/* Selection Controls */}
-      <div className="mb-4 flex gap-2">
-        <Button
-          onClick={() => onMoveSelectedCompanies("liked-companies")}
-          disabled={selectedCompanies.size === 0 || hasPendingOperations}
-          variant="outline"
-        >
-          {hasPendingOperations ? "Processing..." : `Move Selected to Liked (${selectedCompanies.size})`}
-        </Button>
-        <Button
-          onClick={() => onMoveSelectedCompanies("companies-to-ignore")}
-          disabled={selectedCompanies.size === 0 || hasPendingOperations}
-          variant="outline"
-        >
-          {hasPendingOperations ? "Processing..." : `Move Selected to Ignore (${selectedCompanies.size})`}
-        </Button>
+      {/* Search Bar */}
+      <div className="mb-4">
+        <Input
+          placeholder="Search companies..."
+          className="w-full"
+        />
       </div>
 
       {/* Kanban Board */}
