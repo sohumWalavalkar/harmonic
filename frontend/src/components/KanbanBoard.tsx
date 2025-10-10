@@ -185,9 +185,17 @@ const KanbanBoardComponent = ({
       return;
     }
 
-    // Different column - call back to App to handle the move
+    // Multi-select drag: if the active card is selected and there are multiple
+    // selected cards, move all selected to the target column.
+    const activeIsSelected = selectedCompanies.has(parseInt(activeItem.id));
+    if (activeIsSelected && selectedCompanies.size > 1) {
+      await onMoveSelectedCompanies(targetColumn);
+      return;
+    }
+
+    // Single-card move
     await onMoveCompany(activeItem.id, targetColumn);
-  }, [companies, collections, onMoveCompany]);
+  }, [companies, collections, onMoveCompany, onMoveSelectedCompanies, selectedCompanies]);
 
   // Get color for column based on collection name
   function getColumnColor(collectionName: string): string {
@@ -279,6 +287,9 @@ const KanbanBoardComponent = ({
           const allSelected = columnCompanies.length > 0 &&
             columnCompanies.every(company => selectedCompanies.has(parseInt(company.id)));
           const someSelected = columnCompanies.some(company => selectedCompanies.has(parseInt(company.id)));
+          const headerChecked: boolean | 'indeterminate' = allSelected
+            ? true
+            : (someSelected ? 'indeterminate' : false);
 
           return (
             <KanbanBoard id={column.id} key={column.id}>
@@ -286,13 +297,10 @@ const KanbanBoardComponent = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 pl-3">
                     <Checkbox
-                      checked={allSelected}
-                      ref={(el) => {
-                        if (el && el instanceof HTMLInputElement) {
-                          el.indeterminate = someSelected && !allSelected;
-                        }
-                      }}
-                      onCheckedChange={(checked) => onSelectAll(column.id, checked as boolean)}
+                      checked={headerChecked}
+                      onCheckedChange={(checked) => onSelectAll(column.id, checked === true)}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
                     />
                     <span>{column.name}</span>
                     <Badge variant="secondary">{columnCompanies.length}</Badge>
@@ -319,7 +327,9 @@ const KanbanBoardComponent = ({
                         <Checkbox
                           checked={selectedCompanies.has(parseInt(company.id))}
                           disabled={hasPendingOperations}
-                          onCheckedChange={(checked) => onCompanySelect(company.id, checked as boolean)}
+                          onCheckedChange={(checked) => onCompanySelect(company.id, checked === true)}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
                         />
                         <div className="flex-1">
                           <p className="m-0 font-medium text-sm">{company.company_name}</p>

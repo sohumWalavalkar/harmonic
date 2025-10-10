@@ -213,8 +213,15 @@ export const KanbanProvider = <
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
   const sensors = useSensors(
-    useSensor(MouseSensor),
-    useSensor(TouchSensor),
+    // Require a small pointer movement to begin dragging so clicks on
+    // interactive children (e.g., checkboxes) don't start a drag.
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 8 },
+    }),
+    // Add a slight delay on touch to reduce accidental drags when tapping.
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 150, tolerance: 5 },
+    }),
     useSensor(KeyboardSensor)
   );
 
