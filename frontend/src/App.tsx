@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import KanbanBoardComponent from "./components/KanbanBoard";
+import { ThemeProvider } from "./components/ThemeProvider";
+import { ThemeToggle } from "./components/ThemeToggle";
 import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, ICompany, ICollection } from "./utils/jam-api";
 
 // Extended company interface for kanban compatibility
@@ -197,10 +199,12 @@ function App() {
   }, []);
 
   return (
-    <div className="mx-8">
-      <div className="font-bold text-xl border-b p-2 mb-4 text-left">
-        Harmonic Jam
-      </div>
+    <ThemeProvider>
+      <div className="mx-8">
+        <div className="font-bold text-xl border-b p-2 mb-4 text-left flex justify-between items-center">
+          <span>Harmonic Jam</span>
+          <ThemeToggle />
+        </div>
       <div className="flex">
         <div className="w-1/5">
           <p className=" font-bold border-b mb-2 pb-2 text-left">
@@ -241,7 +245,8 @@ function App() {
           />
         </div>
       </div>
-    </div>
+      </div>
+    </ThemeProvider>
   );
 }
 
