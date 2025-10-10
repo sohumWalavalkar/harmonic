@@ -284,7 +284,7 @@ const KanbanBoardComponent = ({
             <KanbanBoard id={column.id} key={column.id}>
               <KanbanHeader>
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 pl-3">
                     <Checkbox
                       checked={allSelected}
                       ref={(el) => {
