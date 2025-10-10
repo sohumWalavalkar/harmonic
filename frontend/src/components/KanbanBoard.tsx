@@ -10,7 +10,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { getCollectionsById, getCollectionsMetadata, ICompany, ICollection } from "../utils/jam-api";
+import { getCollectionsById, getCollectionsMetadata, moveCompaniesToCollection, ICompany, ICollection } from "../utils/jam-api";
 
 interface CompanyKanbanItem extends Omit<ICompany, 'id'> {
   id: string; // Convert to string for kanban compatibility
@@ -149,11 +149,8 @@ const KanbanBoardComponent = () => {
     setCompanies(optimisticData);
 
     try {
-      // TODO: Replace with actual API call when backend supports it
-      // await moveCompanyToCollection(activeItem.id, targetColumn);
-
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Call the real API
+      await moveCompaniesToCollection([parseInt(activeItem.id)], targetColumn);
 
       // Success - remove pending operation
       setPendingOperations(prev => {
@@ -197,11 +194,8 @@ const KanbanBoardComponent = () => {
     setSelectedCompanies(new Set());
 
     try {
-      // TODO: Replace with actual API call when backend supports bulk operations
-      // await moveCompaniesToCollection(Array.from(selectedCompanies), targetColumnId);
-
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      // Call the real API for bulk move
+      await moveCompaniesToCollection(Array.from(selectedCompanies), targetColumnId);
 
       setPendingOperations(prev => {
         const newMap = new Map(prev);
