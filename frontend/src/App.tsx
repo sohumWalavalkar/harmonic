@@ -40,12 +40,14 @@ function App() {
         for (const collection of collectionsResponse) {
           try {
             const response = await getCollectionsById(collection.id, 0, 100);
+
             const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
               ...company,
               id: company.id.toString(),
               column: collection.id,
               name: company.company_name,
             }));
+
             allCompanies.push(...kanbanItems);
           } catch (error) {
             console.error(`Error loading companies for collection ${collection.collection_name}:`, error);
@@ -81,13 +83,14 @@ function App() {
     const originalData = [...companies];
 
     // Optimistic UI update
-    setCompanies(prev =>
-      prev.map(company =>
+    setCompanies(prev => {
+      const updated = prev.map(company =>
         company.id === companyId
           ? { ...company, column: newCollectionId }
           : company
-      )
-    );
+      );
+      return updated;
+    });
 
     try {
       // Call backend API
@@ -100,6 +103,7 @@ function App() {
         return newMap;
       });
     } catch (error) {
+      console.error(`Failed to move company:`, error);
       // Rollback on error
       setCompanies(originalData);
       setError(`Failed to move company. Please try again.`);
