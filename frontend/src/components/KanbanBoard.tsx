@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState, useMemo } from "react";
 import {
   KanbanBoard,
   KanbanCard,
@@ -50,7 +50,33 @@ const KanbanBoardComponent = ({
   onSelectAll,
   onClearError,
 }: KanbanBoardComponentProps) => {
+  const [searchQuery, setSearchQuery] = useState("");
 
+  // Fuzzy search function
+  const fuzzySearch = (query: string, text: string): boolean => {
+    if (!query) return true;
+
+    const queryLower = query.toLowerCase();
+    const textLower = text.toLowerCase();
+
+    let queryIndex = 0;
+    for (let i = 0; i < textLower.length && queryIndex < queryLower.length; i++) {
+      if (textLower[i] === queryLower[queryIndex]) {
+        queryIndex++;
+      }
+    }
+
+    return queryIndex === queryLower.length;
+  };
+
+  // Filter companies based on search query
+  const filteredCompanies = useMemo(() => {
+    if (!searchQuery.trim()) return companies;
+
+    return companies.filter(company =>
+      fuzzySearch(searchQuery, company.company_name)
+    );
+  }, [companies, searchQuery]);
 
   // Create columns from collections
   const columns = collections.map(collection => ({
@@ -138,13 +164,15 @@ const KanbanBoardComponent = ({
         <Input
           placeholder="Search companies..."
           className="w-full"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
         />
       </div>
 
       {/* Kanban Board */}
       <KanbanProvider
         columns={columns}
-        data={companies}
+        data={filteredCompanies}
         onDragEnd={handleDragEnd}
         onDragOver={() => {
           // Prevent the default drag over behavior that mutates data
