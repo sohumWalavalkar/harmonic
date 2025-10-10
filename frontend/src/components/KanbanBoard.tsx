@@ -50,6 +50,7 @@ const KanbanBoardComponent = ({
   onClearError,
 }: KanbanBoardComponentProps) => {
 
+
   // Create columns from collections
   const columns = collections.map(collection => ({
     id: collection.id,
@@ -68,11 +69,14 @@ const KanbanBoardComponent = ({
     const activeItem = companies.find((item) => item.id.toString() === active.id);
     const overItem = companies.find((item) => item.id.toString() === over.id);
 
-    if (!activeItem) return;
+    if (!activeItem) {
+      return;
+    }
 
     // Determine target column
+    const overColumn = collections.find(col => col.id === over.id);
     const targetColumn = overItem?.column ||
-      collections.find(col => col.id === over.id)?.id ||
+      overColumn?.id ||
       activeItem.column;
 
     if (activeItem.column === targetColumn) {
@@ -151,6 +155,11 @@ const KanbanBoardComponent = ({
         columns={columns}
         data={companies}
         onDragEnd={handleDragEnd}
+        onDragOver={() => {
+          // Prevent the default drag over behavior that mutates data
+          // We handle all state changes in our handleDragEnd
+        }}
+        // Don't provide onDataChange to prevent internal mutations
       >
         {(column) => {
           const columnCompanies = companies.filter(company => company.column === column.id);
