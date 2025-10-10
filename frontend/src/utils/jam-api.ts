@@ -58,3 +58,27 @@ export async function getCollectionsMetadata(): Promise<ICollection[]> {
         throw error;
     }
 }
+
+// TODO: Implement these functions when backend supports them
+export async function moveCompanyToCollection(companyId: number, collectionId: string): Promise<void> {
+    try {
+        await axios.post(`${BASE_URL}/companies/${companyId}/move`, {
+            collection_id: collectionId
+        });
+    } catch (error) {
+        console.error('Error moving company:', error);
+        throw error;
+    }
+}
+
+export async function moveCompaniesToCollection(companyIds: number[], collectionId: string): Promise<void> {
+    try {
+        await axios.post(`${BASE_URL}/companies/bulk-move`, {
+            company_ids: companyIds,
+            collection_id: collectionId
+        });
+    } catch (error) {
+        console.error('Error moving companies:', error);
+        throw error;
+    }
+}
