@@ -216,7 +216,7 @@ function App() {
     <ThemeProvider>
       <SidebarProvider>
         <div className="flex min-h-screen w-full">
-          <Sidebar>
+          <Sidebar variant="inset">
             <SidebarHeader>
               <div className="flex items-center gap-2 px-2">
                 <span className="font-bold text-lg text-orange-500">Harmonic Jam</span>
