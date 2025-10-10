@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState, useMemo } from "react";
 import {
   KanbanBoard,
   KanbanCard,
@@ -49,7 +49,63 @@ const KanbanBoardComponent = ({
   onSelectAll,
   onClearError,
 }: KanbanBoardComponentProps) => {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
 
+  // Fuzzy search function
+  const fuzzySearch = (query: string, text: string): boolean => {
+    if (!query) return true;
+
+    const queryLower = query.toLowerCase();
+    const textLower = text.toLowerCase();
+
+    let queryIndex = 0;
+    for (let i = 0; i < textLower.length && queryIndex < queryLower.length; i++) {
+      if (textLower[i] === queryLower[queryIndex]) {
+        queryIndex++;
+      }
+    }
+
+    return queryIndex === queryLower.length;
+  };
+
+  // Get unique company names for autocomplete suggestions
+  const companyNames = useMemo(() => {
+    const names = companies.map(company => company.company_name);
+    return Array.from(new Set(names)).sort();
+  }, [companies]);
+
+  // Generate autocomplete suggestions
+  const suggestions = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+
+    const q = searchQuery.toLowerCase();
+
+    // 1) Prefer prefix matches
+    const prefixMatches = companyNames.filter((name) =>
+      name.toLowerCase().startsWith(q)
+    );
+    if (prefixMatches.length > 0) return prefixMatches.slice(0, 5);
+
+    // 2) Fall back to substring matches
+    const includesMatches = companyNames.filter((name) =>
+      name.toLowerCase().includes(q)
+    );
+    if (includesMatches.length > 0) return includesMatches.slice(0, 5);
+
+    // 3) Final fallback: fuzzy subsequence
+    return companyNames.filter((name) => fuzzySearch(searchQuery, name)).slice(0, 5);
+  }, [searchQuery, companyNames]);
+
+  // Filter companies based on search query
+  const filteredCompanies = useMemo(() => {
+    if (!searchQuery.trim()) return companies;
+
+    return companies.filter(company =>
+      fuzzySearch(searchQuery, company.company_name)
+    );
+  }, [companies, searchQuery]);
 
   // Create columns from collections
   const columns = collections.map(collection => ({
@@ -57,6 +113,51 @@ const KanbanBoardComponent = ({
     name: collection.collection_name,
     color: getColumnColor(collection.collection_name),
   }));
+
+  // Handle keyboard navigation for autocomplete
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!showSuggestions || suggestions.length === 0) return;
+
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        setSelectedSuggestionIndex(prev =>
+          prev < suggestions.length - 1 ? prev + 1 : 0
+        );
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        setSelectedSuggestionIndex(prev => prev > 0 ? prev - 1 : suggestions.length - 1);
+        break;
+      case 'Tab':
+        e.preventDefault();
+        if (suggestions.length > 0) {
+          setSearchQuery(suggestions[0]);
+          setShowSuggestions(false);
+          setSelectedSuggestionIndex(-1);
+        }
+        break;
+      case 'Escape':
+        setShowSuggestions(false);
+        setSelectedSuggestionIndex(-1);
+        break;
+    }
+  }, [showSuggestions, suggestions, selectedSuggestionIndex]);
+
+  // Handle input change
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setSearchQuery(value);
+    setShowSuggestions(value.trim().length > 0);
+    setSelectedSuggestionIndex(-1);
+  }, []);
+
+  // Handle suggestion click
+  const handleSuggestionClick = useCallback((suggestion: string) => {
+    setSearchQuery(suggestion);
+    setShowSuggestions(false);
+    setSelectedSuggestionIndex(-1);
+  }, []);
 
   // Handle drag and drop - purely presentational, calls back to App
   const handleDragEnd = useCallback(async (event: DragEndEvent) => {
@@ -132,28 +233,40 @@ const KanbanBoardComponent = ({
         </div>
       )}
 
-      {/* Selection Controls */}
-      <div className="mb-4 flex gap-2">
-        <Button
-          onClick={() => onMoveSelectedCompanies("liked-companies")}
-          disabled={selectedCompanies.size === 0 || hasPendingOperations}
-          variant="outline"
-        >
-          {hasPendingOperations ? "Processing..." : `Move Selected to Liked (${selectedCompanies.size})`}
-        </Button>
-        <Button
-          onClick={() => onMoveSelectedCompanies("companies-to-ignore")}
-          disabled={selectedCompanies.size === 0 || hasPendingOperations}
-          variant="outline"
-        >
-          {hasPendingOperations ? "Processing..." : `Move Selected to Ignore (${selectedCompanies.size})`}
-        </Button>
+      {/* Search Bar with Inline Autocomplete */}
+      <div className="mb-4 relative">
+        <div className="relative border border-input bg-background rounded-md overflow-hidden">
+          {/* Background suggestion text */}
+          {showSuggestions &&
+            suggestions.length > 0 &&
+            suggestions[0].toLowerCase().startsWith(searchQuery.toLowerCase()) && (
+              <div className="absolute top-0 left-0 right-0 bottom-0 flex items-center pointer-events-none px-3 py-2 z-0">
+                <span className="text-sm truncate">
+                  <span className="text-transparent">{searchQuery}</span>
+                  <span className="text-gray-400">
+                    {suggestions[0].substring(searchQuery.length)}
+                  </span>
+                </span>
+              </div>
+            )}
+          {/* Input field */}
+          <input
+            type="text"
+            placeholder="Search companies..."
+            className="w-full bg-transparent px-3 py-2 text-sm outline-none relative z-10"
+            value={searchQuery}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            onFocus={() => setShowSuggestions(searchQuery.trim().length > 0)}
+            onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+          />
+        </div>
       </div>
 
       {/* Kanban Board */}
       <KanbanProvider
         columns={columns}
-        data={companies}
+        data={filteredCompanies}
         onDragEnd={handleDragEnd}
         onDragOver={() => {
           // Prevent the default drag over behavior that mutates data
