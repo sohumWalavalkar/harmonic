@@ -9,59 +9,60 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { getCollectionsById, ICompany } from "../utils/jam-api";
-
-interface KanbanBoardProps {
-  selectedCollectionId: string;
-}
+import { getCollectionsById, getCollectionsMetadata, ICompany, ICollection } from "../utils/jam-api";
 
 interface CompanyKanbanItem extends ICompany {
   column: string;
 }
 
-const KanbanBoardComponent = ({ selectedCollectionId }: KanbanBoardProps) => {
+const KanbanBoardComponent = () => {
   const [companies, setCompanies] = useState<CompanyKanbanItem[]>([]);
+  const [collections, setCollections] = useState<ICollection[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedCompanies, setSelectedCompanies] = useState<Set<number>>(new Set());
-  const [offset, setOffset] = useState(0);
-  const [pageSize] = useState(25);
 
-  // Define our collections as columns
-  const columns = [
-    { id: "my-list", name: "My List", color: "#6B7280" },
-    { id: "liked-companies", name: "Liked Companies", color: "#F59E0B" },
-    { id: "companies-to-ignore", name: "Companies to Ignore", color: "#EF4444" },
-  ];
-
-  // Load companies for the selected collection
+  // Load all collections and their companies
   useEffect(() => {
-    const loadCompanies = async () => {
+    const loadAllData = async () => {
       setLoading(true);
       try {
-        const response = await getCollectionsById(selectedCollectionId, offset, pageSize);
-        const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
-          ...company,
-          column: selectedCollectionId, // All companies start in the selected collection
-        }));
-        setCompanies(kanbanItems);
+        // Get all collections
+        const collectionsResponse = await getCollectionsMetadata();
+        setCollections(collectionsResponse);
+
+        // Load companies from all collections
+        const allCompanies: CompanyKanbanItem[] = [];
+
+        for (const collection of collectionsResponse) {
+          try {
+            const response = await getCollectionsById(collection.id, 0, 100); // Load first 100 companies from each collection
+            const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
+              ...company,
+              column: collection.id, // Map collection ID to column
+            }));
+            allCompanies.push(...kanbanItems);
+          } catch (error) {
+            console.error(`Error loading companies for collection ${collection.collection_name}:`, error);
+          }
+        }
+
+        setCompanies(allCompanies);
       } catch (error) {
-        console.error("Error loading companies:", error);
+        console.error("Error loading data:", error);
       } finally {
         setLoading(false);
       }
     };
 
-    if (selectedCollectionId) {
-      loadCompanies();
-    }
-  }, [selectedCollectionId, offset, pageSize]);
+    loadAllData();
+  }, []);
 
-  // Handle data changes from drag & drop
-  const handleDataChange = (newData: CompanyKanbanItem[]) => {
-    setCompanies(newData);
-    // Here you would typically make an API call to update the backend
-    console.log("Companies moved:", newData);
-  };
+  // Create columns from collections
+  const columns = collections.map(collection => ({
+    id: collection.id,
+    name: collection.collection_name,
+    color: getColumnColor(collection.collection_name),
+  }));
 
   // Handle individual company selection
   const handleCompanySelect = (companyId: number, checked: boolean) => {
@@ -74,7 +75,7 @@ const KanbanBoardComponent = ({ selectedCollectionId }: KanbanBoardProps) => {
     setSelectedCompanies(newSelected);
   };
 
-  // Handle select all
+  // Handle select all for a column
   const handleSelectAll = (columnId: string, checked: boolean) => {
     const columnCompanies = companies.filter(company => company.column === columnId);
     const newSelected = new Set(selectedCompanies);
@@ -101,9 +102,22 @@ const KanbanBoardComponent = ({ selectedCollectionId }: KanbanBoardProps) => {
 
     setCompanies(newData);
     setSelectedCompanies(new Set());
-    // Here you would make API calls to update the backend
     console.log(`Moved ${selectedCompanies.size} companies to ${targetColumnId}`);
   };
+
+  // Get color for column based on collection name
+  function getColumnColor(collectionName: string): string {
+    switch (collectionName) {
+      case "My List":
+        return "#6B7280"; // Gray
+      case "Liked Companies List":
+        return "#F59E0B"; // Orange
+      case "Companies to Ignore List":
+        return "#EF4444"; // Red
+      default:
+        return "#6B7280"; // Default gray
+    }
+  }
 
   if (loading) {
     return <div className="p-4">Loading companies...</div>;
@@ -133,7 +147,7 @@ const KanbanBoardComponent = ({ selectedCollectionId }: KanbanBoardProps) => {
       <KanbanProvider
         columns={columns}
         data={companies}
-        onDataChange={handleDataChange}
+        onDataChange={() => {}} // Disable drag & drop for now
       >
         {(column) => {
           const columnCompanies = companies.filter(company => company.column === column.id);

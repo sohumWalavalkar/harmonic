@@ -46,9 +46,7 @@ function App() {
           </div>
         </div>
         <div className="w-4/5 ml-4">
-          {selectedCollectionId && (
-            <KanbanBoardComponent selectedCollectionId={selectedCollectionId} />
-          )}
+          <KanbanBoardComponent />
         </div>
       </div>
     </div>
