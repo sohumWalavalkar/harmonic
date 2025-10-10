@@ -59,7 +59,6 @@ export async function getCollectionsMetadata(): Promise<ICollection[]> {
     }
 }
 
-// TODO: Implement this function when backend supports it
 export async function moveCompaniesToCollection(companyIds: number[], collectionId: string): Promise<void> {
     try {
         await axios.post(`${BASE_URL}/companies/bulk-move`, {
