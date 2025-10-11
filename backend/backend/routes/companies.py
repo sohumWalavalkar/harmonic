@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from sqlalchemy import update
+from sqlalchemy import update, func
 from typing import Optional
 
 from backend.db import database
@@ -75,16 +75,23 @@ def get_companies(
         0, description="The number of items to skip from the beginning"
     ),
     limit: int = Query(10, description="The number of items to fetch"),
+    q: Optional[str] = Query(None, description="Search by company name (case-insensitive)"),
     db: Session = Depends(database.get_db),
 ):
-    results = db.query(database.Company).offset(offset).limit(limit).all()
+    query = db.query(database.Company)
 
-    count = db.query(database.Company).count()
+    if q:
+        like_pattern = f"%{q}%"
+        query = query.filter(func.lower(database.Company.company_name).like(func.lower(like_pattern)))
+
+    total_count = query.count()
+    results = query.offset(offset).limit(limit).all()
+
     companies = fetch_companies_with_liked(db, [company.id for company in results])
 
     return CompanyBatchOutput(
         companies=companies,
-        total=count,
+        total=total_count,
     )
 
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from typing import Optional
 
 from backend.db import database
 from backend.routes.companies import (
@@ -48,12 +49,17 @@ def get_company_collection_by_id(
         0, description="The number of items to skip from the beginning"
     ),
     limit: int = Query(10, description="The number of items to fetch"),
+    q: Optional[str] = Query(None, description="Search by company name (case-insensitive)"),
     db: Session = Depends(database.get_db),
 ):
     query = (
         db.query(database.Company)
         .filter(database.Company.collection_id == collection_id)
     )
+
+    if q:
+        like_pattern = f"%{q}%"
+        query = query.filter(func.lower(database.Company.company_name).like(func.lower(like_pattern)))
 
     total_count = query.count()
 

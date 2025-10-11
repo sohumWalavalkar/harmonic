@@ -33,11 +33,14 @@ function App() {
   // Canonical state - App manages everything
   const [collections, setCollections] = useState<ICollection[]>([]);
   const [companies, setCompanies] = useState<CompanyKanbanItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState<string>("");
   const [selectedCompanies, setSelectedCompanies] = useState<Set<number>>(new Set());
   const [selectAllColumns, setSelectAllColumns] = useState<Set<string>>(new Set());
   const [pendingOperations, setPendingOperations] = useState<Map<string, boolean>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [initialLoadDone, setInitialLoadDone] = useState(false);
   // Pagination state per collection
   const [offsetByCollection, setOffsetByCollection] = useState<Record<string, number>>({});
   const [totalByCollection, setTotalByCollection] = useState<Record<string, number>>({});
@@ -108,54 +111,95 @@ function App() {
   }
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
 
-  // Load all data on mount
+  // Debounce search input
   useEffect(() => {
-    const loadAllData = async () => {
-      setLoading(true);
+    const t = setTimeout(() => setDebouncedSearchQuery(searchQuery), 400);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  // Load collections once on mount
+  useEffect(() => {
+    const loadCollections = async () => {
       try {
-        // Get all collections
+        setLoading(true);
         const collectionsResponse = await getCollectionsMetadata();
         setCollections(collectionsResponse);
-
-        // Load companies from all collections (initial page per collection)
-        const allCompanies: CompanyKanbanItem[] = [];
-
-        for (const collection of collectionsResponse) {
-          try {
-            const pageSize = 25;
-            const response = await getCollectionsById(collection.id, 0, pageSize);
-
-            const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
-              ...company,
-              id: company.id.toString(),
-              column: collection.id,
-              name: company.company_name,
-              // keep existing backend-liked for now; favorited is local
-            }));
-
-            allCompanies.push(...kanbanItems);
-
-            // Set initial offsets/totals
-            setOffsetByCollection(prev => ({ ...prev, [collection.id]: response.companies.length }));
-            setTotalByCollection(prev => ({ ...prev, [collection.id]: response.total }));
-            setIsLoadingMoreByCollection(prev => ({ ...prev, [collection.id]: false }));
-            setPageByCollection(prev => ({ ...prev, [collection.id]: 1 }));
-          } catch (error) {
-            console.error(`Error loading companies for collection ${collection.collection_name}:`, error);
-          }
-        }
-
-        setCompanies(allCompanies);
       } catch (error) {
-        console.error("Error loading data:", error);
+        console.error("Error loading collections:", error);
         setError("Failed to load data");
       } finally {
         setLoading(false);
       }
     };
-
-    loadAllData();
+    loadCollections();
   }, []);
+
+  // Load companies per collection whenever collections or debounced search changes
+  useEffect(() => {
+    const abortController = new AbortController();
+
+    const loadCompanies = async () => {
+      if (collections.length === 0) return;
+      const showGlobalLoader = !initialLoadDone;
+      if (showGlobalLoader) setLoading(true);
+      try {
+        const pageSize = 25;
+        const responses = await Promise.all(
+          collections.map(async (collection) => {
+            try {
+              const res = await getCollectionsById(
+                collection.id,
+                0,
+                pageSize,
+                debouncedSearchQuery || undefined,
+                abortController.signal,
+              );
+              return { collectionId: collection.id, res };
+            } catch (e) {
+              if ((e as any)?.name === 'CanceledError' || (e as any)?.code === 'ERR_CANCELED') {
+                return null;
+              }
+              console.error(`Error loading companies for collection ${collection.collection_name}:`, e);
+              return { collectionId: collection.id, res: { companies: [], total: 0 } as any };
+            }
+          })
+        );
+
+        const allCompanies: CompanyKanbanItem[] = [];
+        const newOffsets: Record<string, number> = {};
+        const newTotals: Record<string, number> = {};
+
+        responses.forEach((entry) => {
+          if (!entry) return;
+          const { collectionId, res } = entry;
+          const kanbanItems: CompanyKanbanItem[] = res.companies.map((company: ICompany) => ({
+            ...company,
+            id: company.id.toString(),
+            column: collectionId,
+            name: company.company_name,
+          }));
+          allCompanies.push(...kanbanItems);
+          newOffsets[collectionId] = res.companies.length;
+          newTotals[collectionId] = res.total;
+        });
+
+        setCompanies(allCompanies);
+        setOffsetByCollection(newOffsets);
+        setTotalByCollection(newTotals);
+        setIsLoadingMoreByCollection({});
+        setPageByCollection(Object.fromEntries(collections.map(c => [c.id, 1])));
+        if (!initialLoadDone) setInitialLoadDone(true);
+      } catch (error) {
+        console.error("Error loading data:", error);
+        setError("Failed to load data");
+      } finally {
+        if (showGlobalLoader) setLoading(false);
+      }
+    };
+
+    loadCompanies();
+    return () => abortController.abort();
+  }, [collections, debouncedSearchQuery, initialLoadDone]);
 
   // derived: not currently used, but handy for future optimizations
   // const hasMoreByColumn = useMemo(() => {
@@ -183,7 +227,7 @@ function App() {
 
     setIsLoadingMoreByCollection(prev => ({ ...prev, [columnId]: true }));
     try {
-      const res = await getCollectionsById(columnId, loaded, needed - loaded);
+      const res = await getCollectionsById(columnId, loaded, needed - loaded, searchQuery || undefined);
       const newItems: CompanyKanbanItem[] = res.companies.map(company => ({
         ...company,
         id: company.id.toString(),
@@ -198,7 +242,7 @@ function App() {
     } finally {
       setIsLoadingMoreByCollection(prev => ({ ...prev, [columnId]: false }));
     }
-  }, [offsetByCollection, totalByCollection, isLoadingMoreByCollection]);
+  }, [offsetByCollection, totalByCollection, isLoadingMoreByCollection, searchQuery]);
 
   // Router handles URL <-> view; no manual sync needed
 
@@ -561,6 +605,9 @@ function App() {
                     <KanbanBoardComponent
                       collections={collections}
                       companies={companies}
+                      searchQuery={searchQuery}
+                      onSearchChange={setSearchQuery}
+                      serverSearchMode={Boolean(debouncedSearchQuery)}
                       selectedCompanies={selectedCompanies}
                       pendingOperations={pendingOperations}
                       error={error}

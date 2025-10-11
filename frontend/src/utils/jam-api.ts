@@ -20,16 +20,18 @@ export interface ICollection {
 
 export interface ICompanyBatchResponse {
     companies: ICompany[];
+    total?: number;
 }
 
 const BASE_URL = 'http://localhost:8000';
 
-export async function getCompanies(offset?: number, limit?: number): Promise<ICompanyBatchResponse> {
+export async function getCompanies(offset?: number, limit?: number, q?: string): Promise<ICompanyBatchResponse> {
     try {
         const response = await axios.get(`${BASE_URL}/companies`, {
             params: {
                 offset,
                 limit,
+                q,
             },
         });
         return response.data;
@@ -39,13 +41,21 @@ export async function getCompanies(offset?: number, limit?: number): Promise<ICo
     }
 }
 
-export async function getCollectionsById(id: string, offset?: number, limit?: number): Promise<ICollection> {
+export async function getCollectionsById(
+    id: string,
+    offset?: number,
+    limit?: number,
+    q?: string,
+    signal?: AbortSignal,
+): Promise<ICollection> {
     try {
         const response = await axios.get(`${BASE_URL}/collections/${id}`, {
             params: {
                 offset,
                 limit,
+                q,
             },
+            signal,
         });
         return response.data;
     } catch (error) {
