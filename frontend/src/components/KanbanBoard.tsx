@@ -16,6 +16,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Activity, Hexagon, Factory } from "lucide-react";
 import { ICollection } from "../utils/jam-api";
 // Label option sets
 const STATUS_OPTIONS = [
@@ -28,6 +30,7 @@ const STATUS_OPTIONS = [
 ] as const;
 type StatusValue = typeof STATUS_OPTIONS[number]["value"];
 const getStatusMeta = (status: string | null | undefined) => STATUS_OPTIONS.find(o => o.value === status);
+const bgToText = (cls?: string) => (cls ? cls.replace('bg-', 'text-') : 'text-gray-400');
 const ENGAGEMENT_OPTIONS = [
   { value: "hot-lead", label: "Hot Lead", color: "bg-red-100 text-red-800", dot: "bg-red-500" },
   { value: "warm-lead", label: "Warm Lead", color: "bg-orange-100 text-orange-800", dot: "bg-orange-500" },
@@ -362,13 +365,137 @@ const KanbanBoardComponent = ({
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => e.stopPropagation()}
                         />
-                        <div className="flex-1">
-                          <p className="m-0 font-medium text-sm">{company.company_name}</p>
+                        <div className="flex-1 min-w-0">
+                          <p className="m-0 font-medium text-sm truncate">{company.company_name}</p>
                           {isPending && (
                             <p className="m-0 text-xs text-blue-600">Moving...</p>
                           )}
                         </div>
-                        {/* Favorited */}
+                        {/* Inline symbol row (right-aligned on title line) with clickable dropdowns */}
+                        <TooltipProvider>
+                          <div className="flex items-center gap-2 pr-1">
+                            {/* Status dot dropdown */}
+                            <DropdownMenu>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <DropdownMenuTrigger asChild>
+                                    <button
+                                      aria-label="Change status"
+                                      className="h-6 w-6 grid place-items-center rounded hover:bg-accent"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <span className={`h-2.5 w-2.5 rounded-full ${getStatusMeta(labels.status)?.dot || 'bg-gray-400'}`} />
+                                    </button>
+                                  </DropdownMenuTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent>{getStatusMeta(labels.status)?.label || 'Status'}</TooltipContent>
+                              </Tooltip>
+                              <DropdownMenuContent align="end" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                                <DropdownMenuItem onSelect={() => onSetLabels(company.id, { status: null })}>
+                                  <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                                  Clear
+                                </DropdownMenuItem>
+                                {STATUS_OPTIONS.map(opt => (
+                                  <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { status: opt.value })}>
+                                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                    {opt.label}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+
+                            {/* Engagement icon dropdown */}
+                            <DropdownMenu>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <DropdownMenuTrigger asChild>
+                                    <button
+                                      aria-label="Change engagement"
+                                      className="h-6 w-6 grid place-items-center rounded hover:bg-accent"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Activity className={`h-4 w-4 ${bgToText(getEngagementMeta(labels.engagement)?.dot)}`} />
+                                    </button>
+                                  </DropdownMenuTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent>{getEngagementMeta(labels.engagement)?.label || 'Engagement'}</TooltipContent>
+                              </Tooltip>
+                              <DropdownMenuContent align="end" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                                <DropdownMenuItem onSelect={() => onSetLabels(company.id, { engagement: null })}>
+                                  <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                                  Clear
+                                </DropdownMenuItem>
+                                {ENGAGEMENT_OPTIONS.map(opt => (
+                                  <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { engagement: opt.value })}>
+                                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                    {opt.label}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+
+                            {/* Company type icon dropdown */}
+                            <DropdownMenu>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <DropdownMenuTrigger asChild>
+                                    <button
+                                      aria-label="Change type"
+                                      className="h-6 w-6 grid place-items-center rounded hover:bg-accent"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Hexagon className={`h-4 w-4 ${bgToText(getTypeMeta(labels.company_type)?.dot)}`} />
+                                    </button>
+                                  </DropdownMenuTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent>{getTypeMeta(labels.company_type)?.label || 'Type'}</TooltipContent>
+                              </Tooltip>
+                              <DropdownMenuContent align="end" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                                <DropdownMenuItem onSelect={() => onSetLabels(company.id, { company_type: null })}>
+                                  <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                                  Clear
+                                </DropdownMenuItem>
+                                {COMPANY_TYPE_OPTIONS.map(opt => (
+                                  <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { company_type: opt.value })}>
+                                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                    {opt.label}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+
+                            {/* Industry icon dropdown */}
+                            <DropdownMenu>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <DropdownMenuTrigger asChild>
+                                    <button
+                                      aria-label="Change industry"
+                                      className="h-6 w-6 grid place-items-center rounded hover:bg-accent"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Factory className={`h-4 w-4 ${bgToText(getIndustryMeta(labels.industry)?.dot)}`} />
+                                    </button>
+                                  </DropdownMenuTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent>{getIndustryMeta(labels.industry)?.label || 'Industry'}</TooltipContent>
+                              </Tooltip>
+                              <DropdownMenuContent align="end" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                                <DropdownMenuItem onSelect={() => onSetLabels(company.id, { industry: null })}>
+                                  <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                                  Clear
+                                </DropdownMenuItem>
+                                {INDUSTRY_OPTIONS.map(opt => (
+                                  <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { industry: opt.value })}>
+                                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                    {opt.label}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </TooltipProvider>
+                        {/* Favorite star at far right */}
                         <span
                           className={`text-lg cursor-pointer ${labels.favorited ? 'text-orange-500' : 'text-gray-300 hover:text-orange-400'}`}
                           onClick={(e) => { e.stopPropagation(); onToggleFavorite(company.id); }}
@@ -376,119 +503,7 @@ const KanbanBoardComponent = ({
                           {labels.favorited ? '★' : '☆'}
                         </span>
                       </div>
-                       {/* Label badges */}
-                       <div className="mt-2 flex flex-wrap gap-1">
-                         {labels.status && (
-                           <Badge className={`text-xxs px-2 py-0.5 ${getStatusMeta(labels.status)?.color || 'bg-gray-100 text-gray-800'}`}>
-                             {getStatusMeta(labels.status)?.label || labels.status}
-                           </Badge>
-                         )}
-                         {labels.engagement && (
-                           <Badge className={`text-xxs px-2 py-0.5 ${getEngagementMeta(labels.engagement)?.color || 'bg-gray-100 text-gray-800'}`}>{getEngagementMeta(labels.engagement)?.label || labels.engagement}</Badge>
-                         )}
-                         {labels.company_type && (
-                           <Badge className={`text-xxs px-2 py-0.5 ${getTypeMeta(labels.company_type)?.color || 'bg-gray-100 text-gray-800'}`}>{getTypeMeta(labels.company_type)?.label || labels.company_type}</Badge>
-                         )}
-                         {labels.industry && (
-                           <Badge className={`text-xxs px-2 py-0.5 ${getIndustryMeta(labels.industry)?.color || 'bg-gray-100 text-gray-800'}`}>{getIndustryMeta(labels.industry)?.label || labels.industry}</Badge>
-                         )}
-                      </div>
-                       {/* Inline label editor */}
-                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                         {/* Status dropdown (shadcn) */}
-                         <DropdownMenu>
-                           <DropdownMenuTrigger asChild>
-                             <button
-                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
-                               onClick={(e) => e.stopPropagation()}
-                             >
-                               <span className={`h-2 w-2 rounded-full ${getStatusMeta(labels.status)?.dot || 'bg-gray-400'}`} />
-                               {getStatusMeta(labels.status)?.label || 'Status'}
-                             </button>
-                           </DropdownMenuTrigger>
-                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
-                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { status: null })}>
-                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
-                               Clear
-                             </DropdownMenuItem>
-                             {STATUS_OPTIONS.map(opt => (
-                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { status: opt.value as StatusValue })}>
-                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
-                                 {opt.label}
-                               </DropdownMenuItem>
-                             ))}
-                           </DropdownMenuContent>
-                         </DropdownMenu>
-                         <DropdownMenu>
-                           <DropdownMenuTrigger asChild>
-                             <button
-                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
-                               onClick={(e) => e.stopPropagation()}
-                             >
-                               <span className={`h-2 w-2 rounded-full ${getEngagementMeta(labels.engagement)?.dot || 'bg-gray-400'}`} />
-                               {getEngagementMeta(labels.engagement)?.label || 'Engagement'}
-                             </button>
-                           </DropdownMenuTrigger>
-                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
-                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { engagement: null })}>
-                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
-                               Clear
-                             </DropdownMenuItem>
-                             {ENGAGEMENT_OPTIONS.map(opt => (
-                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { engagement: opt.value })}>
-                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
-                                 {opt.label}
-                               </DropdownMenuItem>
-                             ))}
-                           </DropdownMenuContent>
-                         </DropdownMenu>
-                         <DropdownMenu>
-                           <DropdownMenuTrigger asChild>
-                             <button
-                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
-                               onClick={(e) => e.stopPropagation()}
-                             >
-                               <span className={`h-2 w-2 rounded-full ${getTypeMeta(labels.company_type)?.dot || 'bg-gray-400'}`} />
-                               {getTypeMeta(labels.company_type)?.label || 'Type'}
-                             </button>
-                           </DropdownMenuTrigger>
-                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
-                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { company_type: null })}>
-                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
-                               Clear
-                             </DropdownMenuItem>
-                             {COMPANY_TYPE_OPTIONS.map(opt => (
-                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { company_type: opt.value })}>
-                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
-                                 {opt.label}
-                               </DropdownMenuItem>
-                             ))}
-                           </DropdownMenuContent>
-                         </DropdownMenu>
-                         <DropdownMenu>
-                           <DropdownMenuTrigger asChild>
-                             <button
-                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
-                               onClick={(e) => e.stopPropagation()}
-                             >
-                               <span className={`h-2 w-2 rounded-full ${getIndustryMeta(labels.industry)?.dot || 'bg-gray-400'}`} />
-                               {getIndustryMeta(labels.industry)?.label || 'Industry'}
-                             </button>
-                           </DropdownMenuTrigger>
-                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
-                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { industry: null })}>
-                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
-                               Clear
-                             </DropdownMenuItem>
-                             {INDUSTRY_OPTIONS.map(opt => (
-                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { industry: opt.value })}>
-                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
-                                 {opt.label}
-                               </DropdownMenuItem>
-                             ))}
-                           </DropdownMenuContent>
-                         </DropdownMenu>
-                      </div>
+
                     </KanbanCard>
                   );
                 }}
