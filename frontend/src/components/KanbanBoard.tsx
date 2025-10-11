@@ -375,9 +375,19 @@ const KanbanBoardComponent = ({
                             <p className="m-0 text-xs text-blue-600">Moving...</p>
                           )}
                         </div>
-                        {/* Inline symbol row (right-aligned on title line) with clickable dropdowns */}
+                        {/* Favorite star on top row */}
+                        <span
+                          className={`text-lg cursor-pointer ${labels.favorited ? 'text-orange-500' : 'text-gray-300 hover:text-orange-400'}`}
+                          onClick={(e) => { e.stopPropagation(); onToggleFavorite(company.id); }}
+                        >
+                          {labels.favorited ? '★' : '☆'}
+                        </span>
+                      </div>
+
+                      {/* Content row with icons and favorite */}
+                      <div className="mt-2 flex items-center justify-between">
                         <TooltipProvider>
-                          <div className="flex items-center gap-2 pr-1">
+                          <div className="flex items-center gap-2">
                             {/* Status dot dropdown */}
                             <DropdownMenu>
                               <Tooltip>
@@ -499,13 +509,6 @@ const KanbanBoardComponent = ({
                             </DropdownMenu>
                           </div>
                         </TooltipProvider>
-                        {/* Favorite star at far right */}
-                        <span
-                          className={`text-lg cursor-pointer ${labels.favorited ? 'text-orange-500' : 'text-gray-300 hover:text-orange-400'}`}
-                          onClick={(e) => { e.stopPropagation(); onToggleFavorite(company.id); }}
-                        >
-                          {labels.favorited ? '★' : '☆'}
-                        </span>
                       </div>
 
                     </KanbanCard>
