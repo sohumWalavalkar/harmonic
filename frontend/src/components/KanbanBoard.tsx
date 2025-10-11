@@ -10,16 +10,24 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ICollection } from "../utils/jam-api";
 // Label option sets
 const STATUS_OPTIONS = [
-  "contacted",
-  "responded",
-  "meeting-scheduled",
-  "in-progress",
-  "on-hold",
-  "closed",
+  { value: "contacted", label: "Contacted", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500" },
+  { value: "responded", label: "Responded", color: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
+  { value: "meeting-scheduled", label: "Meeting Scheduled", color: "bg-violet-100 text-violet-800", dot: "bg-violet-500" },
+  { value: "in-progress", label: "In Progress", color: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
+  { value: "on-hold", label: "On Hold", color: "bg-orange-100 text-orange-800", dot: "bg-orange-500" },
+  { value: "closed", label: "Closed", color: "bg-gray-100 text-gray-800", dot: "bg-gray-400" },
 ] as const;
+type StatusValue = typeof STATUS_OPTIONS[number]["value"];
+const getStatusMeta = (status: string | null | undefined) => STATUS_OPTIONS.find(o => o.value === status);
 const ENGAGEMENT_OPTIONS = ["hot-lead", "warm-lead", "cold-lead", "follow-up"] as const;
 const COMPANY_TYPE_OPTIONS = ["startup", "enterprise", "sme", "nonprofit"] as const;
 const INDUSTRY_OPTIONS = ["tech", "finance", "healthcare", "retail", "manufacturing"] as const;
@@ -349,11 +357,13 @@ const KanbanBoardComponent = ({
                           {labels.favorited ? '★' : '☆'}
                         </span>
                       </div>
-                      {/* Label badges */}
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {labels.status && (
-                          <Badge className="text-xxs px-2 py-0.5 bg-blue-100 text-blue-800">{labels.status}</Badge>
-                        )}
+                       {/* Label badges */}
+                       <div className="mt-2 flex flex-wrap gap-1">
+                         {labels.status && (
+                           <Badge className={`text-xxs px-2 py-0.5 ${getStatusMeta(labels.status)?.color || 'bg-gray-100 text-gray-800'}`}>
+                             {getStatusMeta(labels.status)?.label || labels.status}
+                           </Badge>
+                         )}
                         {labels.engagement && (
                           <Badge className="text-xxs px-2 py-0.5 bg-purple-100 text-purple-800">{labels.engagement}</Badge>
                         )}
@@ -364,17 +374,32 @@ const KanbanBoardComponent = ({
                           <Badge className="text-xxs px-2 py-0.5 bg-rose-100 text-rose-800">{labels.industry}</Badge>
                         )}
                       </div>
-                      {/* Inline label editor */}
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <select
-                          className="border rounded-md px-2 py-1 text-xs"
-                          value={labels.status ?? ""}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => onSetLabels(company.id, { status: (e.target.value || null) })}
-                        >
-                          <option value="">status</option>
-                          {STATUS_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                        </select>
+                       {/* Inline label editor */}
+                       <div className="mt-2 flex flex-wrap items-center gap-2">
+                         {/* Status dropdown (shadcn) */}
+                         <DropdownMenu>
+                           <DropdownMenuTrigger asChild>
+                             <button
+                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
+                               onClick={(e) => e.stopPropagation()}
+                             >
+                               <span className={`h-2 w-2 rounded-full ${getStatusMeta(labels.status)?.dot || 'bg-gray-400'}`} />
+                               {getStatusMeta(labels.status)?.label || 'Status'}
+                             </button>
+                           </DropdownMenuTrigger>
+                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { status: null })}>
+                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                               Clear
+                             </DropdownMenuItem>
+                             {STATUS_OPTIONS.map(opt => (
+                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { status: opt.value as StatusValue })}>
+                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                 {opt.label}
+                               </DropdownMenuItem>
+                             ))}
+                           </DropdownMenuContent>
+                         </DropdownMenu>
                         <select
                           className="border rounded-md px-2 py-1 text-xs"
                           value={labels.engagement ?? ""}
