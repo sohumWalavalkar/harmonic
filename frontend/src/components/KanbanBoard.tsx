@@ -853,7 +853,7 @@ const KanbanBoardComponent = ({
                       onClick={(e) => e.stopPropagation()}
                     />
                     <span>{column.name}</span>
-                    <Badge variant="secondary">{columnCompanies.length}</Badge>
+                    <Badge variant="secondary">{totalByColumn?.[column.id] ?? columnCompanies.length}</Badge>
                   </div>
                 </div>
               </KanbanHeader>
