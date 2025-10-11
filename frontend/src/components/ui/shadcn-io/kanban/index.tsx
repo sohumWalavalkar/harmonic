@@ -113,14 +113,18 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
   });
   const { activeCardId, selectedItems = new Set() } = useContext(KanbanContext) as KanbanContextProps;
 
-  const style = {
-    transition,
-    transform: CSS.Transform.toString(transform),
-  };
-
   const isSelected = selectedItems.has(id);
   const isActiveCard = activeCardId === id;
   const selectedCount = selectedItems.size;
+  const isMultiDrag = Boolean(activeCardId) && selectedCount > 1;
+  const shouldHideCard = isMultiDrag && isSelected;
+
+  const style = {
+    transition,
+    transform: CSS.Transform.toString(transform),
+    // Hide the entire wrapper (keeps layout space) for selected items during multi-drag
+    visibility: shouldHideCard ? ('hidden' as const) : undefined,
+  };
 
   return (
     <>
@@ -129,9 +133,9 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
           className={cn(
             'cursor-grab gap-4 rounded-md p-3 shadow-sm bg-secondary border',
             isDragging && 'pointer-events-none cursor-grabbing opacity-30',
-            // Hide the card completely when it's the active card in a multi-select drag
-            isDragging && isActiveCard && selectedCount > 1 && 'opacity-0',
-            isSelected && !isDragging && 'ring-2 ring-primary/50',
+            // Hide all selected cards during a multi-select drag so only the overlay shows
+            shouldHideCard && 'opacity-0',
+            isSelected && !isDragging && !isMultiDrag && 'ring-2 ring-primary/50',
             className
           )}
         >
@@ -142,12 +146,10 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
         <t.In>
           {/* Multi-select drag overlay */}
           {selectedCount > 1 ? (
-            <Card className="cursor-grabbing gap-3 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border">
+            <Card className="cursor-grabbing gap-3 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border transform -rotate-2">
               <div className="flex items-center gap-2">
-                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">
-                  {selectedCount}
-                </div>
-                <span className="text-sm font-medium">Moving items</span>
+                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">{selectedCount}</div>
+                <span className="text-sm font-medium">Multiple items</span>
               </div>
             </Card>
           ) : (
