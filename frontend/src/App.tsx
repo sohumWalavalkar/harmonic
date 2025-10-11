@@ -501,7 +501,7 @@ function App() {
             </SidebarHeader>
             <SidebarContent>
               <SidebarGroup>
-                <SidebarGroupLabel>Reports</SidebarGroupLabel>
+                <SidebarGroupLabel>Command Deck</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     <SidebarMenuItem>
