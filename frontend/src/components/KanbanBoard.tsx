@@ -342,17 +342,12 @@ const KanbanBoardComponent = ({
                           )}
                         </div>
                         {/* Favorited */}
-                        {labels.favorited && (
-                          <Badge variant="default" className="text-xs bg-yellow-200 text-yellow-800">
-                            ★ Favorite
-                          </Badge>
-                        )}
-                        {/* Liked (from backend collection) */}
-                        {company.liked && (
-                          <Badge variant="default" className="text-xs">
-                            Liked
-                          </Badge>
-                        )}
+                        <span
+                          className={`text-lg cursor-pointer ${labels.favorited ? 'text-orange-500' : 'text-gray-300 hover:text-orange-400'}`}
+                          onClick={(e) => { e.stopPropagation(); onToggleFavorite(company.id); }}
+                        >
+                          {labels.favorited ? '★' : '☆'}
+                        </span>
                       </div>
                       {/* Label badges */}
                       <div className="mt-2 flex flex-wrap gap-1">
@@ -371,14 +366,6 @@ const KanbanBoardComponent = ({
                       </div>
                       {/* Inline label editor */}
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(e) => { e.stopPropagation(); onToggleFavorite(company.id); }}
-                          className="h-7 px-2 text-xs"
-                        >
-                          {labels.favorited ? "★ Unfavorite" : "☆ Favorite"}
-                        </Button>
                         <select
                           className="border rounded-md px-2 py-1 text-xs"
                           value={labels.status ?? ""}
