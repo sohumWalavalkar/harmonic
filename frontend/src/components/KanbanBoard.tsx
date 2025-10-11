@@ -87,10 +87,11 @@ interface KanbanBoardComponentProps {
   // labels
   onToggleFavorite: (companyId: string) => void;
   onSetLabels: (companyId: string, updates: { status?: string | null; engagement?: string | null; company_type?: string | null; industry?: string | null; }) => void;
-  // infinite scroll
-  hasMoreByColumn?: Record<string, boolean>;
-  isLoadingMoreByColumn?: Record<string, boolean>;
-  onEndReached?: (columnId: string) => void;
+  // pagination
+  pageByColumn?: Record<string, number>;
+  pageSize?: number;
+  totalByColumn?: Record<string, number>;
+  onPageChange?: (columnId: string, page: number) => void;
 }
 
 const KanbanBoardComponent = ({
@@ -107,9 +108,10 @@ const KanbanBoardComponent = ({
   onClearError,
   onToggleFavorite,
   onSetLabels,
-  hasMoreByColumn,
-  isLoadingMoreByColumn,
-  onEndReached,
+  pageByColumn,
+  pageSize,
+  totalByColumn,
+  onPageChange,
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -858,9 +860,10 @@ const KanbanBoardComponent = ({
 
               <KanbanCards
                 id={column.id}
-                hasMore={Boolean(hasMoreByColumn?.[column.id])}
-                isLoadingMore={Boolean(isLoadingMoreByColumn?.[column.id])}
-                onEndReached={onEndReached}
+                page={pageByColumn?.[column.id] ?? 1}
+                pageSize={pageSize ?? 25}
+                total={totalByColumn?.[column.id]}
+                onPageChange={onPageChange}
               >
                 {(item) => {
                   const company = item as CompanyKanbanItem;

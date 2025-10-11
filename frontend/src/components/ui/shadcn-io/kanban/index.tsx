@@ -24,8 +24,6 @@ import {
   createContext,
   type HTMLAttributes,
   type ReactNode,
-  type UIEventHandler,
-  useCallback,
   useContext,
   useRef,
   useState,
@@ -34,6 +32,7 @@ import { createPortal } from 'react-dom';
 import tunnel from 'tunnel-rat';
 import { Card } from '@/components/ui/card';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { SimplePagination } from '@/components/ui/pagination';
 import { cn } from '@/lib/utils';
 
 const t = tunnel();
@@ -175,56 +174,47 @@ export type KanbanCardsProps<T extends KanbanItemProps = KanbanItemProps> =
   Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'id'> & {
     children: (item: T) => ReactNode;
     id: string;
-    onEndReached?: (columnId: string) => void;
-    endReachedOffset?: number; // px from bottom to trigger
-    hasMore?: boolean;
-    isLoadingMore?: boolean;
+    // pagination
+    page?: number;
+    pageSize?: number;
+    total?: number;
+    onPageChange?: (columnId: string, page: number) => void;
   };
 
 export const KanbanCards = <T extends KanbanItemProps = KanbanItemProps>({
   children,
   className,
-  onEndReached,
-  endReachedOffset = 200,
-  hasMore = false,
-  isLoadingMore = false,
+  page = 1,
+  pageSize = 25,
+  total,
+  onPageChange,
   ...props
 }: KanbanCardsProps<T>) => {
   const { data } = useContext(KanbanContext) as KanbanContextProps<T>;
-  const filteredData = data.filter((item) => item.column === props.id);
-  const items = filteredData.map((item) => item.id);
+  const allColumnData = data.filter((item) => item.column === props.id);
+  const items = allColumnData.map((item) => item.id);
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
+  const pageData = allColumnData.slice(start, end);
+  const totalItems = typeof total === 'number' ? total : allColumnData.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const isFetchingRef = useRef(false);
-
-  const handleScroll = useCallback<UIEventHandler<HTMLDivElement>>(
-    (e) => {
-      if (!hasMore || isLoadingMore || isFetchingRef.current) return;
-      const el = e.currentTarget;
-      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-      if (distanceFromBottom <= endReachedOffset) {
-        isFetchingRef.current = true;
-        onEndReached?.(props.id);
-        // allow multiple triggers after parent toggles isLoadingMore
-        setTimeout(() => (isFetchingRef.current = false), 300);
-      }
-    },
-    [hasMore, isLoadingMore, endReachedOffset, onEndReached, props.id]
-  );
 
   return (
-    <ScrollArea className="overflow-hidden" viewportRef={viewportRef} onViewportScroll={handleScroll}>
+    <ScrollArea className="overflow-hidden" viewportRef={viewportRef}>
       <SortableContext items={items}>
         <div
           className={cn('flex flex-grow flex-col gap-2 p-2', className)}
           {...props}
         >
-          {filteredData.map(children)}
-          {(isLoadingMore || hasMore) && (
-            <div className="p-2 text-center text-muted-foreground text-xs">
-              {isLoadingMore ? 'Loading…' : 'Scroll to load more'}
-            </div>
-          )}
+          {pageData.map(children)}
+          <SimplePagination
+            page={page}
+            totalPages={totalPages}
+            onPageChange={(next) => onPageChange?.(props.id, next)}
+            className="mt-2"
+          />
         </div>
       </SortableContext>
       <ScrollBar orientation="vertical" />

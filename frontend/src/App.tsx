@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
 import KanbanBoardComponent from "./components/KanbanBoard";
 import { ThemeProvider } from "./components/ThemeProvider";
@@ -40,6 +40,7 @@ function App() {
   const [offsetByCollection, setOffsetByCollection] = useState<Record<string, number>>({});
   const [totalByCollection, setTotalByCollection] = useState<Record<string, number>>({});
   const [isLoadingMoreByCollection, setIsLoadingMoreByCollection] = useState<Record<string, boolean>>({});
+  const [pageByCollection, setPageByCollection] = useState<Record<string, number>>({});
   const location = useLocation();
 
   // Label handlers (DB-backed)
@@ -105,7 +106,7 @@ function App() {
 
         for (const collection of collectionsResponse) {
           try {
-            const pageSize = 50;
+            const pageSize = 25;
             const response = await getCollectionsById(collection.id, 0, pageSize);
 
             const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
@@ -122,6 +123,7 @@ function App() {
             setOffsetByCollection(prev => ({ ...prev, [collection.id]: response.companies.length }));
             setTotalByCollection(prev => ({ ...prev, [collection.id]: response.total }));
             setIsLoadingMoreByCollection(prev => ({ ...prev, [collection.id]: false }));
+            setPageByCollection(prev => ({ ...prev, [collection.id]: 1 }));
           } catch (error) {
             console.error(`Error loading companies for collection ${collection.collection_name}:`, error);
           }
@@ -139,26 +141,33 @@ function App() {
     loadAllData();
   }, []);
 
-  const hasMoreByColumn = useMemo(() => {
-    const map: Record<string, boolean> = {};
-    for (const c of collections) {
-      const loaded = offsetByCollection[c.id] ?? 0;
-      const total = totalByCollection[c.id] ?? 0;
-      map[c.id] = loaded < total;
-    }
-    return map;
-  }, [collections, offsetByCollection, totalByCollection]);
+  // derived: not currently used, but handy for future optimizations
+  // const hasMoreByColumn = useMemo(() => {
+  //   const map: Record<string, boolean> = {};
+  //   for (const c of collections) {
+  //     const loaded = offsetByCollection[c.id] ?? 0;
+  //     const total = totalByCollection[c.id] ?? 0;
+  //     map[c.id] = loaded < total;
+  //   }
+  //   return map;
+  // }, [collections, offsetByCollection, totalByCollection]);
 
-  const handleEndReached = useCallback(async (columnId: string) => {
-    const currentOffset = offsetByCollection[columnId] ?? 0;
+  const pageSize = 25;
+  const handlePageChange = useCallback(async (columnId: string, nextPage: number) => {
     const total = totalByCollection[columnId] ?? 0;
-    if (currentOffset >= total) return;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const safePage = Math.min(Math.max(1, nextPage), totalPages);
+    setPageByCollection(prev => ({ ...prev, [columnId]: safePage }));
+
+    // Ensure data for the target page is loaded: compute needed offset
+    const needed = safePage * pageSize;
+    const loaded = offsetByCollection[columnId] ?? 0;
+    if (loaded >= needed) return;
     if (isLoadingMoreByCollection[columnId]) return;
 
-    const pageSize = 50;
     setIsLoadingMoreByCollection(prev => ({ ...prev, [columnId]: true }));
     try {
-      const res = await getCollectionsById(columnId, currentOffset, pageSize);
+      const res = await getCollectionsById(columnId, loaded, needed - loaded);
       const newItems: CompanyKanbanItem[] = res.companies.map(company => ({
         ...company,
         id: company.id.toString(),
@@ -166,10 +175,10 @@ function App() {
         name: company.company_name,
       }));
       setCompanies(prev => [...prev, ...newItems]);
-      setOffsetByCollection(prev => ({ ...prev, [columnId]: currentOffset + newItems.length }));
+      setOffsetByCollection(prev => ({ ...prev, [columnId]: loaded + newItems.length }));
       setTotalByCollection(prev => ({ ...prev, [columnId]: res.total }));
     } catch (e) {
-      console.error('Failed to load more companies', e);
+      console.error('Failed to load page companies', e);
     } finally {
       setIsLoadingMoreByCollection(prev => ({ ...prev, [columnId]: false }));
     }
@@ -435,9 +444,10 @@ function App() {
                       onClearError={handleClearError}
                       onToggleFavorite={handleToggleFavorite}
                       onSetLabels={handleSetLabels}
-                      hasMoreByColumn={hasMoreByColumn}
-                      isLoadingMoreByColumn={isLoadingMoreByCollection}
-                      onEndReached={handleEndReached}
+                      pageByColumn={pageByCollection}
+                      pageSize={pageSize}
+                      totalByColumn={totalByCollection}
+                      onPageChange={handlePageChange}
                     />
                   }
                 />
@@ -458,9 +468,10 @@ function App() {
                       onClearError={handleClearError}
                       onToggleFavorite={handleToggleFavorite}
                       onSetLabels={handleSetLabels}
-                      hasMoreByColumn={hasMoreByColumn}
-                      isLoadingMoreByColumn={isLoadingMoreByCollection}
-                      onEndReached={handleEndReached}
+                      pageByColumn={pageByCollection}
+                      pageSize={pageSize}
+                      totalByColumn={totalByCollection}
+                      onPageChange={handlePageChange}
                     />
                   }
                 />
