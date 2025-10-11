@@ -21,34 +21,32 @@ import { Activity, Hexagon, Factory } from "lucide-react";
 import { ICollection } from "../utils/jam-api";
 // Label option sets
 const STATUS_OPTIONS = [
-  { value: "contacted", label: "Contacted", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500" },
-  { value: "responded", label: "Responded", color: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
-  { value: "meeting-scheduled", label: "Meeting Scheduled", color: "bg-violet-100 text-violet-800", dot: "bg-violet-500" },
-  { value: "in-progress", label: "In Progress", color: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
-  { value: "on-hold", label: "On Hold", color: "bg-orange-100 text-orange-800", dot: "bg-orange-500" },
-  { value: "closed", label: "Closed", color: "bg-gray-100 text-gray-800", dot: "bg-gray-400" },
+  { value: "contacted", label: "Contacted", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500", icon: "text-blue-500" },
+  { value: "responded", label: "Responded", color: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500", icon: "text-emerald-500" },
+  { value: "meeting-scheduled", label: "Meeting Scheduled", color: "bg-violet-100 text-violet-800", dot: "bg-violet-500", icon: "text-violet-500" },
+  { value: "in-progress", label: "In Progress", color: "bg-amber-100 text-amber-800", dot: "bg-amber-500", icon: "text-amber-500" },
+  { value: "on-hold", label: "On Hold", color: "bg-orange-100 text-orange-800", dot: "bg-orange-500", icon: "text-orange-500" },
+  { value: "closed", label: "Closed", color: "bg-gray-100 text-gray-800", dot: "bg-gray-400", icon: "text-gray-400" },
 ] as const;
-type StatusValue = typeof STATUS_OPTIONS[number]["value"];
 const getStatusMeta = (status: string | null | undefined) => STATUS_OPTIONS.find(o => o.value === status);
-const bgToText = (cls?: string) => (cls ? cls.replace('bg-', 'text-') : 'text-gray-400');
 const ENGAGEMENT_OPTIONS = [
-  { value: "hot-lead", label: "Hot Lead", color: "bg-red-100 text-red-800", dot: "bg-red-500" },
-  { value: "warm-lead", label: "Warm Lead", color: "bg-orange-100 text-orange-800", dot: "bg-orange-500" },
-  { value: "cold-lead", label: "Cold Lead", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500" },
-  { value: "follow-up", label: "Follow Up", color: "bg-yellow-100 text-yellow-800", dot: "bg-yellow-500" },
+  { value: "hot-lead", label: "Hot Lead", color: "bg-red-100 text-red-800", dot: "bg-red-500", icon: "text-red-500" },
+  { value: "warm-lead", label: "Warm Lead", color: "bg-orange-100 text-orange-800", dot: "bg-orange-500", icon: "text-orange-500" },
+  { value: "cold-lead", label: "Cold Lead", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500", icon: "text-blue-500" },
+  { value: "follow-up", label: "Follow Up", color: "bg-yellow-100 text-yellow-800", dot: "bg-yellow-500", icon: "text-yellow-500" },
 ] as const;
 const COMPANY_TYPE_OPTIONS = [
-  { value: "startup", label: "Startup", color: "bg-green-100 text-green-800", dot: "bg-green-500" },
-  { value: "enterprise", label: "Enterprise", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500" },
-  { value: "sme", label: "SME", color: "bg-purple-100 text-purple-800", dot: "bg-purple-500" },
-  { value: "nonprofit", label: "Nonprofit", color: "bg-pink-100 text-pink-800", dot: "bg-pink-500" },
+  { value: "startup", label: "Startup", color: "bg-green-100 text-green-800", dot: "bg-green-500", icon: "text-green-500" },
+  { value: "enterprise", label: "Enterprise", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500", icon: "text-blue-500" },
+  { value: "sme", label: "SME", color: "bg-purple-100 text-purple-800", dot: "bg-purple-500", icon: "text-purple-500" },
+  { value: "nonprofit", label: "Nonprofit", color: "bg-pink-100 text-pink-800", dot: "bg-pink-500", icon: "text-pink-500" },
 ] as const;
 const INDUSTRY_OPTIONS = [
-  { value: "tech", label: "Tech", color: "bg-indigo-100 text-indigo-800", dot: "bg-indigo-500" },
-  { value: "finance", label: "Finance", color: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
-  { value: "healthcare", label: "Healthcare", color: "bg-teal-100 text-teal-800", dot: "bg-teal-500" },
-  { value: "retail", label: "Retail", color: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
-  { value: "manufacturing", label: "Manufacturing", color: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
+  { value: "tech", label: "Tech", color: "bg-indigo-100 text-indigo-800", dot: "bg-indigo-500", icon: "text-indigo-500" },
+  { value: "finance", label: "Finance", color: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500", icon: "text-emerald-500" },
+  { value: "healthcare", label: "Healthcare", color: "bg-teal-100 text-teal-800", dot: "bg-teal-500", icon: "text-teal-500" },
+  { value: "retail", label: "Retail", color: "bg-rose-100 text-rose-800", dot: "bg-rose-500", icon: "text-rose-500" },
+  { value: "manufacturing", label: "Manufacturing", color: "bg-amber-100 text-amber-800", dot: "bg-amber-500", icon: "text-amber-500" },
 ] as const;
 const getEngagementMeta = (v: string | null | undefined) => ENGAGEMENT_OPTIONS.find(o => o.value === v);
 const getTypeMeta = (v: string | null | undefined) => COMPANY_TYPE_OPTIONS.find(o => o.value === v);
@@ -61,6 +59,12 @@ interface CompanyKanbanItem {
   name: string;
   company_name: string;
   liked: boolean;
+  // Optional label fields that may or may not be present on each item
+  favorited?: boolean;
+  status?: string | null;
+  engagement?: string | null;
+  company_type?: string | null;
+  industry?: string | null;
   [key: string]: unknown;
 }
 
@@ -342,11 +346,11 @@ const KanbanBoardComponent = ({
                     opId.includes(company.id.toString())
                   );
                   const labels = {
-                    favorited: Boolean((company as any).favorited),
-                    status: (company as any).status as string | null,
-                    engagement: (company as any).engagement as string | null,
-                    company_type: (company as any).company_type as string | null,
-                    industry: (company as any).industry as string | null,
+                    favorited: Boolean(company.favorited),
+                    status: company.status ?? null,
+                    engagement: company.engagement ?? null,
+                    company_type: company.company_type ?? null,
+                    industry: company.industry ?? null,
                   };
 
                   return (
@@ -414,7 +418,7 @@ const KanbanBoardComponent = ({
                                       className="h-6 w-6 grid place-items-center rounded hover:bg-accent"
                                       onClick={(e) => e.stopPropagation()}
                                     >
-                                      <Activity className={`h-4 w-4 ${bgToText(getEngagementMeta(labels.engagement)?.dot)}`} />
+                                      <Activity className={`h-4 w-4 ${getEngagementMeta(labels.engagement)?.icon || 'text-gray-400'}`} />
                                     </button>
                                   </DropdownMenuTrigger>
                                 </TooltipTrigger>
@@ -444,7 +448,7 @@ const KanbanBoardComponent = ({
                                       className="h-6 w-6 grid place-items-center rounded hover:bg-accent"
                                       onClick={(e) => e.stopPropagation()}
                                     >
-                                      <Hexagon className={`h-4 w-4 ${bgToText(getTypeMeta(labels.company_type)?.dot)}`} />
+                                      <Hexagon className={`h-4 w-4 ${getTypeMeta(labels.company_type)?.icon || 'text-gray-400'}`} />
                                     </button>
                                   </DropdownMenuTrigger>
                                 </TooltipTrigger>
@@ -474,7 +478,7 @@ const KanbanBoardComponent = ({
                                       className="h-6 w-6 grid place-items-center rounded hover:bg-accent"
                                       onClick={(e) => e.stopPropagation()}
                                     >
-                                      <Factory className={`h-4 w-4 ${bgToText(getIndustryMeta(labels.industry)?.dot)}`} />
+                                      <Factory className={`h-4 w-4 ${getIndustryMeta(labels.industry)?.icon || 'text-gray-400'}`} />
                                     </button>
                                   </DropdownMenuTrigger>
                                 </TooltipTrigger>
