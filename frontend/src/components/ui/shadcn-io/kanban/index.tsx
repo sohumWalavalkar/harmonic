@@ -211,12 +211,14 @@ export const KanbanCards = <T extends KanbanItemProps = KanbanItemProps>({
           {...props}
         >
           {pageData.map(children)}
-          <SimplePagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={(next) => onPageChange?.(props.id, next)}
-            className="mt-2"
-          />
+          {totalItems > 0 && (
+            <SimplePagination
+              page={page}
+              totalPages={totalPages}
+              onPageChange={(next) => onPageChange?.(props.id, next)}
+              className="mt-2"
+            />
+          )}
         </div>
       </SortableContext>
       <ScrollBar orientation="vertical" />
