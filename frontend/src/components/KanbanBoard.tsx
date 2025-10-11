@@ -1,4 +1,4 @@
-import { useCallback, useState, useMemo } from "react";
+import { useCallback, useState, useMemo, useEffect, useRef } from "react";
 import {
   KanbanBoard,
   KanbanCard,
@@ -14,10 +14,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Hexagon, Factory } from "lucide-react";
+import { Activity, Hexagon, Factory, Filter as FilterIcon, Star } from "lucide-react";
 import { ICollection } from "../utils/jam-api";
 // Label option sets
 const STATUS_OPTIONS = [
@@ -102,6 +106,207 @@ const KanbanBoardComponent = ({
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchHintKey = useMemo(() => {
+    if (typeof navigator !== 'undefined') {
+      const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+      return isMac ? '⌘F' : 'Ctrl F';
+    }
+    return '⌘F';
+  }, []);
+  const [filters, setFilters] = useState({
+    favoritesOnly: false,
+    statuses: new Set<string>(),
+    engagements: new Set<string>(),
+    types: new Set<string>(),
+    industries: new Set<string>(),
+  });
+  const [lastIndexes, setLastIndexes] = useState({ status: -1, engagement: -1, type: -1, industry: -1 });
+  const [isShiftPressed, setIsShiftPressed] = useState(false);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => { if (e.key === 'Shift') setIsShiftPressed(true); };
+    const up = (e: KeyboardEvent) => { if (e.key === 'Shift') setIsShiftPressed(false); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, []);
+
+  // Global, general keybinds (search, toggle menu, favorites, clear filters)
+  useEffect(() => {
+    function isTypingIntoField(target: EventTarget | null) {
+      const el = target as HTMLElement | null;
+      if (!el) return false;
+      return Boolean(el.closest('input, textarea, [contenteditable="true"]'));
+    }
+
+    const handler = (e: KeyboardEvent) => {
+      // Don't hijack plain typing inside fields
+      if (isTypingIntoField(e.target) && !(e.metaKey || e.ctrlKey)) return;
+
+      // Focus search: '/' or Cmd/Ctrl+F
+      if ((e.key === '/' && !(e.metaKey || e.ctrlKey)) || (e.key.toLowerCase() === 'f' && (e.metaKey || e.ctrlKey))) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        // Put caret at end
+        const input = searchInputRef.current as HTMLInputElement | null;
+        if (input) {
+          const len = input.value.length;
+          input.setSelectionRange(len, len);
+        }
+        setShowSuggestions(searchQuery.trim().length > 0);
+        return;
+      }
+
+      // Toggle filter menu: Cmd/Ctrl+K
+      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setFiltersOpen(prev => !prev);
+        return;
+      }
+
+      // Quick toggle favorites filter: Cmd/Ctrl+Shift+F
+      if (e.key.toLowerCase() === 'f' && (e.metaKey || e.ctrlKey) && e.shiftKey) {
+        e.preventDefault();
+        setFilters(prev => ({ ...prev, favoritesOnly: !prev.favoritesOnly }));
+        return;
+      }
+
+      // Clear all filters: Cmd/Ctrl+Shift+X
+      if (e.key.toLowerCase() === 'x' && (e.metaKey || e.ctrlKey) && e.shiftKey) {
+        e.preventDefault();
+        setFilters({
+          favoritesOnly: false,
+          statuses: new Set<string>(),
+          engagements: new Set<string>(),
+          types: new Set<string>(),
+          industries: new Set<string>(),
+        });
+        return;
+      }
+
+      // Escape: close filter menu or clear search
+      if (e.key === 'Escape') {
+        if (filtersOpen) {
+          setFiltersOpen(false);
+          e.preventDefault();
+          return;
+        }
+        if (searchQuery) {
+          setSearchQuery("");
+          setShowSuggestions(false);
+          e.preventDefault();
+          return;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [filtersOpen, searchQuery]);
+
+  function toggleOptionWithRange(
+    category: 'status' | 'engagement' | 'type' | 'industry',
+    options: readonly { value: string }[],
+    index: number,
+  ) {
+    setFilters((prev) => {
+      const sets: Record<string, Set<string>> = {
+        status: new Set(prev.statuses),
+        engagement: new Set(prev.engagements),
+        type: new Set(prev.types),
+        industry: new Set(prev.industries),
+      };
+
+      const set = sets[category];
+      const clickedValue = options[index].value;
+      const shouldCheck = !set.has(clickedValue);
+
+      if (isShiftPressed && lastIndexes[category] !== -1) {
+        const start = Math.min(lastIndexes[category], index);
+        const end = Math.max(lastIndexes[category], index);
+        for (let i = start; i <= end; i++) {
+          const v = options[i].value;
+          if (shouldCheck) set.add(v); else set.delete(v);
+        }
+      } else {
+        if (shouldCheck) set.add(clickedValue); else set.delete(clickedValue);
+      }
+
+      const updated = {
+        favoritesOnly: prev.favoritesOnly,
+        statuses: category === 'status' ? set : sets.status,
+        engagements: category === 'engagement' ? set : sets.engagement,
+        types: category === 'type' ? set : sets.type,
+        industries: category === 'industry' ? set : sets.industry,
+      };
+      return updated;
+    });
+
+    setLastIndexes((prev) => ({ ...prev, [category]: index }));
+  }
+
+  function selectAllIn(
+    category: 'status' | 'engagement' | 'type' | 'industry',
+    options: readonly { value: string }[],
+  ) {
+    setFilters((prev) => {
+      const all = new Set(options.map((o) => o.value));
+      return {
+        ...prev,
+        statuses: category === 'status' ? all : prev.statuses,
+        engagements: category === 'engagement' ? all : prev.engagements,
+        types: category === 'type' ? all : prev.types,
+        industries: category === 'industry' ? all : prev.industries,
+      };
+    });
+  }
+
+  function clearAllIn(category: 'status' | 'engagement' | 'type' | 'industry') {
+    setFilters((prev) => ({
+      ...prev,
+      statuses: category === 'status' ? new Set<string>() : prev.statuses,
+      engagements: category === 'engagement' ? new Set<string>() : prev.engagements,
+      types: category === 'type' ? new Set<string>() : prev.types,
+      industries: category === 'industry' ? new Set<string>() : prev.industries,
+    }));
+  }
+
+  function invertSelectionIn(
+    category: 'status' | 'engagement' | 'type' | 'industry',
+    options: readonly { value: string }[],
+  ) {
+    setFilters((prev) => {
+      const current: Set<string> =
+        category === 'status' ? prev.statuses :
+        category === 'engagement' ? prev.engagements :
+        category === 'type' ? prev.types : prev.industries;
+
+      const inverted = new Set<string>();
+      for (const o of options) {
+        if (!current.has(o.value)) inverted.add(o.value);
+      }
+
+      return {
+        ...prev,
+        statuses: category === 'status' ? inverted : prev.statuses,
+        engagements: category === 'engagement' ? inverted : prev.engagements,
+        types: category === 'type' ? inverted : prev.types,
+        industries: category === 'industry' ? inverted : prev.industries,
+      };
+    });
+  }
+
+  const clearAllFilters = useCallback(() => {
+    setFilters({
+      favoritesOnly: false,
+      statuses: new Set<string>(),
+      engagements: new Set<string>(),
+      types: new Set<string>(),
+      industries: new Set<string>(),
+    });
+  }, []);
 
   // Fuzzy search function
   const fuzzySearch = (query: string, text: string): boolean => {
@@ -150,11 +355,28 @@ const KanbanBoardComponent = ({
 
   // Filter companies based on search query
   const filteredCompanies = useMemo(() => {
-    if (!searchQuery.trim()) return companies;
-    return companies.filter(company =>
-      fuzzySearch(searchQuery, company.company_name)
-    );
-  }, [companies, searchQuery]);
+    const textFiltered = !searchQuery.trim()
+      ? companies
+      : companies.filter(company => fuzzySearch(searchQuery, company.company_name));
+
+    const hasAnyFilter =
+      filters.favoritesOnly ||
+      filters.statuses.size > 0 ||
+      filters.engagements.size > 0 ||
+      filters.types.size > 0 ||
+      filters.industries.size > 0;
+
+    if (!hasAnyFilter) return textFiltered;
+
+    return textFiltered.filter((c) => {
+      if (filters.favoritesOnly && !c.favorited) return false;
+      if (filters.statuses.size > 0 && (!c.status || !filters.statuses.has(c.status))) return false;
+      if (filters.engagements.size > 0 && (!c.engagement || !filters.engagements.has(c.engagement))) return false;
+      if (filters.types.size > 0 && (!c.company_type || !filters.types.has(c.company_type))) return false;
+      if (filters.industries.size > 0 && (!c.industry || !filters.industries.has(c.industry))) return false;
+      return true;
+    });
+  }, [companies, searchQuery, filters]);
 
   // Create columns from collections
   const columns = collections.map(collection => ({
@@ -271,9 +493,259 @@ const KanbanBoardComponent = ({
         </div>
       )}
 
-      {/* Search Bar with Inline Autocomplete */}
-      <div className="mb-4 relative">
-        <div className="relative border border-input bg-background rounded-md overflow-hidden">
+      {/* Search + Filters Bar */}
+      <div className="mb-4 relative flex items-start gap-2">
+        {/* Filters dropdown (left of search) */}
+        <DropdownMenu open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="shrink-0 h-9 px-1.5 ml-3 inline-flex items-center gap-2 bg-transparent border-0 text-sm text-muted-foreground hover:text-foreground focus:outline-none"
+            >
+              <FilterIcon className="h-4 w-4" />
+              <span>Filter</span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" sideOffset={8}>
+            <DropdownMenuItem
+              onSelect={(e) => {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, favoritesOnly: !f.favoritesOnly }));
+              }}
+            >
+              <span className="w-4 grid place-items-center">
+                <Star className="h-4 w-4 text-amber-500" />
+              </span>
+              Favorites
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+
+            {/* Status submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <span className="h-2 w-2 rounded-full bg-gray-400" />
+                  </span>
+                  <span>Status</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('status', STATUS_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('status');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('status');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    // Alt or Cmd/Ctrl+I to invert
+                    e.preventDefault();
+                    invertSelectionIn('status', STATUS_OPTIONS);
+                  }
+                }}
+              >
+                {STATUS_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('status', STATUS_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(STATUS_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('status', STATUS_OPTIONS, nextIndex);
+                      }
+                    }}
+                  >
+                    <Checkbox
+                      checked={filters.statuses.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('status', STATUS_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            {/* Engagement submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <Activity className="h-4 w-4 text-gray-400" />
+                  </span>
+                  <span>Engagement</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('engagement', ENGAGEMENT_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('engagement');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('engagement');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    e.preventDefault();
+                    invertSelectionIn('engagement', ENGAGEMENT_OPTIONS);
+                  }
+                }}
+              >
+                {ENGAGEMENT_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('engagement', ENGAGEMENT_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(ENGAGEMENT_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('engagement', ENGAGEMENT_OPTIONS, nextIndex);
+                      }
+                    }}
+                  >
+                    <Checkbox
+                      checked={filters.engagements.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('engagement', ENGAGEMENT_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            {/* Type submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <Hexagon className="h-4 w-4 text-gray-400" />
+                  </span>
+                  <span>Type</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('type', COMPANY_TYPE_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('type');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('type');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    e.preventDefault();
+                    invertSelectionIn('type', COMPANY_TYPE_OPTIONS);
+                  }
+                }}
+              >
+                {COMPANY_TYPE_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('type', COMPANY_TYPE_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(COMPANY_TYPE_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('type', COMPANY_TYPE_OPTIONS, nextIndex);
+                      }
+                    }}
+                  >
+                    <Checkbox
+                      checked={filters.types.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('type', COMPANY_TYPE_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            {/* Industry submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <Factory className="h-4 w-4 text-gray-400" />
+                  </span>
+                  <span>Industry</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('industry', INDUSTRY_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('industry');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('industry');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    e.preventDefault();
+                    invertSelectionIn('industry', INDUSTRY_OPTIONS);
+                  }
+                }}
+              >
+                {INDUSTRY_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('industry', INDUSTRY_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(INDUSTRY_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('industry', INDUSTRY_OPTIONS, nextIndex);
+                      }
+                    }}
+                  >
+                    <Checkbox
+                      checked={filters.industries.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('industry', INDUSTRY_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); clearAllFilters(); }}>
+              Clear all filters
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="relative flex-1 border border-input bg-background rounded-md overflow-hidden">
+          {/* Visual key hint when empty */}
+          {searchQuery.trim().length === 0 && (
+            <div className="absolute inset-y-0 left-0 flex items-center pointer-events-none px-3 text-muted-foreground z-0">
+              <span className="mr-2 rounded border bg-muted px-1.5 py-0.5 text-[10px] leading-none">{searchHintKey}</span>
+              <span className="text-sm">Search companies...</span>
+            </div>
+          )}
           {/* Background suggestion text */}
           {showSuggestions &&
             suggestions.length > 0 &&
@@ -290,16 +762,54 @@ const KanbanBoardComponent = ({
           {/* Input field */}
           <input
             type="text"
-            placeholder="Search companies..."
+            placeholder=""
             className="w-full bg-transparent px-3 py-2 text-sm outline-none relative z-10"
             value={searchQuery}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
             onFocus={() => setShowSuggestions(searchQuery.trim().length > 0)}
             onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+            ref={searchInputRef}
           />
         </div>
       </div>
+
+      {/* Active filter chips */}
+      {(filters.favoritesOnly || filters.statuses.size || filters.engagements.size || filters.types.size || filters.industries.size) ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {filters.favoritesOnly && (
+            <Badge variant="secondary" className="gap-1">
+              <Star className="h-3 w-3 text-amber-500" /> Favorites
+              <button className="ml-1" onClick={() => setFilters((f) => ({ ...f, favoritesOnly: false }))}>×</button>
+            </Badge>
+          )}
+          {Array.from(filters.statuses).map(v => (
+            <Badge key={`s-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getStatusMeta(v)?.dot}`} /> {getStatusMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.statuses); next.delete(v); return { ...f, statuses: next }; })}>×</button>
+            </Badge>
+          ))}
+          {Array.from(filters.engagements).map(v => (
+            <Badge key={`e-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getEngagementMeta(v)?.dot}`} /> {getEngagementMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.engagements); next.delete(v); return { ...f, engagements: next }; })}>×</button>
+            </Badge>
+          ))}
+          {Array.from(filters.types).map(v => (
+            <Badge key={`t-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getTypeMeta(v)?.dot}`} /> {getTypeMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.types); next.delete(v); return { ...f, types: next }; })}>×</button>
+            </Badge>
+          ))}
+          {Array.from(filters.industries).map(v => (
+            <Badge key={`i-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getIndustryMeta(v)?.dot}`} /> {getIndustryMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.industries); next.delete(v); return { ...f, industries: next }; })}>×</button>
+            </Badge>
+          ))}
+          <Button variant="ghost" size="sm" onClick={clearAllFilters}>Clear all</Button>
+        </div>
+      ) : null}
 
       {/* Kanban Board */}
       <KanbanProvider
