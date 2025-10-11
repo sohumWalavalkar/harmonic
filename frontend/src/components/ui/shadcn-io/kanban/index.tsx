@@ -79,12 +79,14 @@ export const KanbanBoard = ({ id, children, className }: KanbanBoardProps) => {
   const { isOver, setNodeRef } = useDroppable({
     id,
   });
+  const { data } = useContext(KanbanContext) as KanbanContextProps;
+  const isColumnEmpty = data.every((item) => item.column !== id);
 
   return (
     <div
       className={cn(
         'flex size-full min-h-40 flex-col overflow-hidden rounded-md bg-transparent text-xs transition-all',
-        isOver ? 'ring-2 ring-primary' : '',
+        isOver && !isColumnEmpty ? 'ring-2 ring-primary' : '',
         className
       )}
       ref={setNodeRef}
