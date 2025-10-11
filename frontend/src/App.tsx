@@ -501,7 +501,7 @@ function App() {
             </SidebarHeader>
             <SidebarContent>
               <SidebarGroup>
-                <SidebarGroupLabel>Reports</SidebarGroupLabel>
+                <SidebarGroupLabel>Command Deck</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     <SidebarMenuItem>
@@ -513,16 +513,18 @@ function App() {
                 </SidebarGroupContent>
               </SidebarGroup>
               <SidebarGroup>
-                <SidebarGroupLabel>Collections</SidebarGroupLabel>
+                <SidebarGroupLabel>Pages</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
-                    {collections?.map((collection) => (
-                      <SidebarMenuItem key={collection.id}>
-                        <SidebarMenuButton asChild isActive={location.pathname === `/kanban/${collection.id}`}>
-                          <Link to={`/kanban/${collection.id}`}>{collection.collection_name}</Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
+                    <SidebarMenuItem>
+                      <SidebarMenuButton disabled>Companies</SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton disabled>Insights</SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton disabled>Settings</SidebarMenuButton>
+                    </SidebarMenuItem>
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
@@ -580,30 +582,8 @@ function App() {
                   }
                 />
                 <Route
-                  path="/kanban/:collectionId"
-                  element={
-                    <KanbanBoardComponent
-                      collections={collections}
-                      companies={companies}
-                      selectedCompanies={selectedCompanies}
-                      pendingOperations={pendingOperations}
-                      error={error}
-                      loading={loading}
-                      onMoveCompany={handleMoveCompany}
-                      onMoveSelectedCompanies={handleMoveSelectedCompanies}
-                      onCompanySelect={handleCompanySelect}
-                      onSelectAll={handleSelectAll}
-                      onClearError={handleClearError}
-                      onToggleFavorite={handleToggleFavorite}
-                      onSetLabels={handleSetLabels}
-                      pageByColumn={pageByCollection}
-                      pageSize={pageSize}
-                      totalByColumn={totalByCollection}
-                      onPageChange={handlePageChange}
-                      selectAllColumns={selectAllColumns}
-                      onMoveAllFromColumn={handleMoveAllFromColumn}
-                    />
-                  }
+                  path="*"
+                  element={<Navigate to="/reports" replace />}
                 />
               </Routes>
             </div>
