@@ -222,6 +222,18 @@ function App() {
       return updated;
     });
 
+    // Optimistically update totals (header counts)
+    const originalTotals = { ...totalByCollection };
+    const movedCompany = companies.find(c => c.id === companyId);
+    const fromColumnId = movedCompany?.column;
+    if (fromColumnId && fromColumnId !== newCollectionId) {
+      setTotalByCollection(prev => ({
+        ...prev,
+        [fromColumnId]: Math.max(0, (prev[fromColumnId] ?? 0) - 1),
+        [newCollectionId]: (prev[newCollectionId] ?? 0) + 1,
+      }));
+    }
+
     try {
       // Call backend API
       await moveCompaniesToCollection([parseInt(companyId)], newCollectionId);
@@ -236,6 +248,7 @@ function App() {
       console.error(`Failed to move company:`, error);
       // Rollback on error
       setCompanies(originalData);
+      setTotalByCollection(originalTotals);
       setError(`Failed to move company. Please try again.`);
 
       setPendingOperations(prev => {
@@ -285,6 +298,25 @@ function App() {
     );
     setSelectedCompanies(new Set());
 
+    // Optimistically update totals per column
+    const originalTotals = { ...totalByCollection };
+    const countsBySource: Record<string, number> = {};
+    companies.forEach(c => {
+      if (selectedCompanies.has(parseInt(c.id))) {
+        countsBySource[c.column] = (countsBySource[c.column] ?? 0) + 1;
+      }
+    });
+    setTotalByCollection(prev => {
+      const next = { ...prev };
+      for (const [sourceId, count] of Object.entries(countsBySource)) {
+        if (sourceId !== targetCollectionId) {
+          next[sourceId] = Math.max(0, (next[sourceId] ?? 0) - count);
+          next[targetCollectionId] = (next[targetCollectionId] ?? 0) + count;
+        }
+      }
+      return next;
+    });
+
     try {
       // Call backend API
       await moveCompaniesToCollection(Array.from(selectedCompanies), targetCollectionId);
@@ -298,6 +330,7 @@ function App() {
       // Rollback on error
       setCompanies(originalData);
       setSelectedCompanies(originalSelection);
+      setTotalByCollection(originalTotals);
       setError(`Failed to move ${selectedCompanies.size} companies. Please try again.`);
 
       setPendingOperations(prev => {
