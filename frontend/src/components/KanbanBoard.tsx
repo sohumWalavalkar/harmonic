@@ -15,8 +15,10 @@ import {
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -108,7 +110,6 @@ const KanbanBoardComponent = ({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState({
     favoritesOnly: false,
-    likedOnly: false,
     statuses: new Set<string>(),
     engagements: new Set<string>(),
     types: new Set<string>(),
@@ -118,7 +119,6 @@ const KanbanBoardComponent = ({
   const clearAllFilters = useCallback(() => {
     setFilters({
       favoritesOnly: false,
-      likedOnly: false,
       statuses: new Set<string>(),
       engagements: new Set<string>(),
       types: new Set<string>(),
@@ -179,7 +179,6 @@ const KanbanBoardComponent = ({
 
     const hasAnyFilter =
       filters.favoritesOnly ||
-      filters.likedOnly ||
       filters.statuses.size > 0 ||
       filters.engagements.size > 0 ||
       filters.types.size > 0 ||
@@ -189,7 +188,6 @@ const KanbanBoardComponent = ({
 
     return textFiltered.filter((c) => {
       if (filters.favoritesOnly && !c.favorited) return false;
-      if (filters.likedOnly && !c.liked) return false;
       if (filters.statuses.size > 0 && (!c.status || !filters.statuses.has(c.status))) return false;
       if (filters.engagements.size > 0 && (!c.engagement || !filters.engagements.has(c.engagement))) return false;
       if (filters.types.size > 0 && (!c.company_type || !filters.types.has(c.company_type))) return false;
@@ -315,6 +313,152 @@ const KanbanBoardComponent = ({
 
       {/* Search + Filters Bar */}
       <div className="mb-4 relative flex items-start gap-2">
+        {/* Filters dropdown (left of search) */}
+        <DropdownMenu open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="shrink-0 h-9 px-1.5 ml-3 inline-flex items-center gap-2 bg-transparent border-0 text-sm text-muted-foreground hover:text-foreground focus:outline-none"
+            >
+              <FilterIcon className="h-4 w-4" />
+              <span>Filter</span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" sideOffset={8}>
+            <DropdownMenuItem
+              onSelect={(e) => {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, favoritesOnly: !f.favoritesOnly }));
+              }}
+            >
+              <span className="w-4 grid place-items-center">
+                <Star className="h-4 w-4 text-amber-500" />
+              </span>
+              Favorites
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+
+            {/* Status submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <span className="h-2 w-2 rounded-full bg-gray-400" />
+                  </span>
+                  <span>Status</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {STATUS_OPTIONS.map((opt) => (
+                  <DropdownMenuCheckboxItem
+                    key={opt.value}
+                    checked={filters.statuses.has(opt.value)}
+                    onCheckedChange={(v) =>
+                      setFilters((f) => {
+                        const next = new Set(f.statuses);
+                        v === true ? next.add(opt.value) : next.delete(opt.value);
+                        return { ...f, statuses: next };
+                      })
+                    }
+                  >
+                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            {/* Engagement submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <Activity className="h-4 w-4 text-gray-400" />
+                  </span>
+                  <span>Engagement</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {ENGAGEMENT_OPTIONS.map((opt) => (
+                  <DropdownMenuCheckboxItem
+                    key={opt.value}
+                    checked={filters.engagements.has(opt.value)}
+                    onCheckedChange={(v) =>
+                      setFilters((f) => {
+                        const next = new Set(f.engagements);
+                        v === true ? next.add(opt.value) : next.delete(opt.value);
+                        return { ...f, engagements: next };
+                      })
+                    }
+                  >
+                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            {/* Type submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <Hexagon className="h-4 w-4 text-gray-400" />
+                  </span>
+                  <span>Type</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {COMPANY_TYPE_OPTIONS.map((opt) => (
+                  <DropdownMenuCheckboxItem
+                    key={opt.value}
+                    checked={filters.types.has(opt.value)}
+                    onCheckedChange={(v) =>
+                      setFilters((f) => {
+                        const next = new Set(f.types);
+                        v === true ? next.add(opt.value) : next.delete(opt.value);
+                        return { ...f, types: next };
+                      })
+                    }
+                  >
+                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            {/* Industry submenu */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-4 grid place-items-center">
+                    <Factory className="h-4 w-4 text-gray-400" />
+                  </span>
+                  <span>Industry</span>
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {INDUSTRY_OPTIONS.map((opt) => (
+                  <DropdownMenuCheckboxItem
+                    key={opt.value}
+                    checked={filters.industries.has(opt.value)}
+                    onCheckedChange={(v) =>
+                      setFilters((f) => {
+                        const next = new Set(f.industries);
+                        v === true ? next.add(opt.value) : next.delete(opt.value);
+                        return { ...f, industries: next };
+                      })
+                    }
+                  >
+                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); clearAllFilters(); }}>
+              Clear all filters
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <div className="relative flex-1 border border-input bg-background rounded-md overflow-hidden">
           {/* Background suggestion text */}
           {showSuggestions &&
@@ -341,131 +485,15 @@ const KanbanBoardComponent = ({
             onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
           />
         </div>
-
-        {/* Filters dropdown */}
-        <DropdownMenu open={filtersOpen} onOpenChange={setFiltersOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="shrink-0 h-9">
-              <FilterIcon className="h-4 w-4 mr-2" />
-              Filter
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={8} className="w-64">
-            <DropdownMenuLabel>Quick filters</DropdownMenuLabel>
-            <DropdownMenuCheckboxItem
-              checked={filters.favoritesOnly}
-              onCheckedChange={(v) => setFilters((f) => ({ ...f, favoritesOnly: v === true }))}
-            >
-              <Star className="h-4 w-4 text-amber-500" /> Favorites only
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={filters.likedOnly}
-              onCheckedChange={(v) => setFilters((f) => ({ ...f, likedOnly: v === true }))}
-            >
-              👍 Liked only
-            </DropdownMenuCheckboxItem>
-
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Status</DropdownMenuLabel>
-            <div className="px-1 py-1">
-              {STATUS_OPTIONS.map((opt) => (
-                <DropdownMenuCheckboxItem
-                  key={opt.value}
-                  checked={filters.statuses.has(opt.value)}
-                  onCheckedChange={(v) =>
-                    setFilters((f) => {
-                      const next = new Set(f.statuses);
-                      v === true ? next.add(opt.value) : next.delete(opt.value);
-                      return { ...f, statuses: next };
-                    })
-                  }
-                >
-                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </div>
-
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Engagement</DropdownMenuLabel>
-            <div className="px-1 py-1">
-              {ENGAGEMENT_OPTIONS.map((opt) => (
-                <DropdownMenuCheckboxItem
-                  key={opt.value}
-                  checked={filters.engagements.has(opt.value)}
-                  onCheckedChange={(v) =>
-                    setFilters((f) => {
-                      const next = new Set(f.engagements);
-                      v === true ? next.add(opt.value) : next.delete(opt.value);
-                      return { ...f, engagements: next };
-                    })
-                  }
-                >
-                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </div>
-
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Type</DropdownMenuLabel>
-            <div className="px-1 py-1">
-              {COMPANY_TYPE_OPTIONS.map((opt) => (
-                <DropdownMenuCheckboxItem
-                  key={opt.value}
-                  checked={filters.types.has(opt.value)}
-                  onCheckedChange={(v) =>
-                    setFilters((f) => {
-                      const next = new Set(f.types);
-                      v === true ? next.add(opt.value) : next.delete(opt.value);
-                      return { ...f, types: next };
-                    })
-                  }
-                >
-                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </div>
-
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Industry</DropdownMenuLabel>
-            <div className="px-1 py-1">
-              {INDUSTRY_OPTIONS.map((opt) => (
-                <DropdownMenuCheckboxItem
-                  key={opt.value}
-                  checked={filters.industries.has(opt.value)}
-                  onCheckedChange={(v) =>
-                    setFilters((f) => {
-                      const next = new Set(f.industries);
-                      v === true ? next.add(opt.value) : next.delete(opt.value);
-                      return { ...f, industries: next };
-                    })
-                  }
-                >
-                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </div>
-
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); clearAllFilters(); }}>
-              Clear all filters
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
 
       {/* Active filter chips */}
-      {(filters.favoritesOnly || filters.likedOnly || filters.statuses.size || filters.engagements.size || filters.types.size || filters.industries.size) ? (
+      {(filters.favoritesOnly || filters.statuses.size || filters.engagements.size || filters.types.size || filters.industries.size) ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {filters.favoritesOnly && (
             <Badge variant="secondary" className="gap-1">
               <Star className="h-3 w-3 text-amber-500" /> Favorites
               <button className="ml-1" onClick={() => setFilters((f) => ({ ...f, favoritesOnly: false }))}>×</button>
-            </Badge>
-          )}
-          {filters.likedOnly && (
-            <Badge variant="secondary" className="gap-1">
-              👍 Liked
-              <button className="ml-1" onClick={() => setFilters((f) => ({ ...f, likedOnly: false }))}>×</button>
             </Badge>
           )}
           {Array.from(filters.statuses).map(v => (
