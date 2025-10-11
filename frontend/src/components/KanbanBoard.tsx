@@ -11,6 +11,18 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ICollection } from "../utils/jam-api";
+// Label option sets
+const STATUS_OPTIONS = [
+  "contacted",
+  "responded",
+  "meeting-scheduled",
+  "in-progress",
+  "on-hold",
+  "closed",
+] as const;
+const ENGAGEMENT_OPTIONS = ["hot-lead", "warm-lead", "cold-lead", "follow-up"] as const;
+const COMPANY_TYPE_OPTIONS = ["startup", "enterprise", "sme", "nonprofit"] as const;
+const INDUSTRY_OPTIONS = ["tech", "finance", "healthcare", "retail", "manufacturing"] as const;
 
 // Extended company interface for kanban compatibility
 interface CompanyKanbanItem {
@@ -34,6 +46,9 @@ interface KanbanBoardComponentProps {
   onCompanySelect: (companyId: string, checked: boolean) => void;
   onSelectAll: (columnId: string, checked: boolean) => void;
   onClearError: () => void;
+  // labels
+  onToggleFavorite: (companyId: string) => void;
+  onSetLabels: (companyId: string, updates: { status?: string | null; engagement?: string | null; company_type?: string | null; industry?: string | null; }) => void;
 }
 
 const KanbanBoardComponent = ({
@@ -48,6 +63,8 @@ const KanbanBoardComponent = ({
   onCompanySelect,
   onSelectAll,
   onClearError,
+  onToggleFavorite,
+  onSetLabels,
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -100,7 +117,6 @@ const KanbanBoardComponent = ({
   // Filter companies based on search query
   const filteredCompanies = useMemo(() => {
     if (!searchQuery.trim()) return companies;
-
     return companies.filter(company =>
       fuzzySearch(searchQuery, company.company_name)
     );
@@ -295,6 +311,13 @@ const KanbanBoardComponent = ({
                   const isPending = Array.from(pendingOperations.keys()).some(opId =>
                     opId.includes(company.id.toString())
                   );
+                  const labels = {
+                    favorited: Boolean((company as any).favorited),
+                    status: (company as any).status as string | null,
+                    engagement: (company as any).engagement as string | null,
+                    company_type: (company as any).company_type as string | null,
+                    industry: (company as any).industry as string | null,
+                  };
 
                   return (
                     <KanbanCard
@@ -318,11 +341,80 @@ const KanbanBoardComponent = ({
                             <p className="m-0 text-xs text-blue-600">Moving...</p>
                           )}
                         </div>
+                        {/* Favorited */}
+                        {labels.favorited && (
+                          <Badge variant="default" className="text-xs bg-yellow-200 text-yellow-800">
+                            ★ Favorite
+                          </Badge>
+                        )}
+                        {/* Liked (from backend collection) */}
                         {company.liked && (
                           <Badge variant="default" className="text-xs">
                             Liked
                           </Badge>
                         )}
+                      </div>
+                      {/* Label badges */}
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {labels.status && (
+                          <Badge className="text-xxs px-2 py-0.5 bg-blue-100 text-blue-800">{labels.status}</Badge>
+                        )}
+                        {labels.engagement && (
+                          <Badge className="text-xxs px-2 py-0.5 bg-purple-100 text-purple-800">{labels.engagement}</Badge>
+                        )}
+                        {labels.company_type && (
+                          <Badge className="text-xxs px-2 py-0.5 bg-green-100 text-green-800">{labels.company_type}</Badge>
+                        )}
+                        {labels.industry && (
+                          <Badge className="text-xxs px-2 py-0.5 bg-rose-100 text-rose-800">{labels.industry}</Badge>
+                        )}
+                      </div>
+                      {/* Inline label editor */}
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={(e) => { e.stopPropagation(); onToggleFavorite(company.id); }}
+                          className="h-7 px-2 text-xs"
+                        >
+                          {labels.favorited ? "★ Unfavorite" : "☆ Favorite"}
+                        </Button>
+                        <select
+                          className="border rounded-md px-2 py-1 text-xs"
+                          value={labels.status ?? ""}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => onSetLabels(company.id, { status: (e.target.value || null) })}
+                        >
+                          <option value="">status</option>
+                          {STATUS_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        </select>
+                        <select
+                          className="border rounded-md px-2 py-1 text-xs"
+                          value={labels.engagement ?? ""}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => onSetLabels(company.id, { engagement: (e.target.value || null) })}
+                        >
+                          <option value="">engagement</option>
+                          {ENGAGEMENT_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        </select>
+                        <select
+                          className="border rounded-md px-2 py-1 text-xs"
+                          value={labels.company_type ?? ""}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => onSetLabels(company.id, { company_type: (e.target.value || null) })}
+                        >
+                          <option value="">type</option>
+                          {COMPANY_TYPE_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        </select>
+                        <select
+                          className="border rounded-md px-2 py-1 text-xs"
+                          value={labels.industry ?? ""}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => onSetLabels(company.id, { industry: (e.target.value || null) })}
+                        >
+                          <option value="">industry</option>
+                          {INDUSTRY_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        </select>
                       </div>
                     </KanbanCard>
                   );
