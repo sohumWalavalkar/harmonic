@@ -51,7 +51,6 @@ const KanbanBoardComponent = ({
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
 
   // Fuzzy search function
   const fuzzySearch = (query: string, text: string): boolean => {
@@ -119,45 +118,26 @@ const KanbanBoardComponent = ({
     if (!showSuggestions || suggestions.length === 0) return;
 
     switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        setSelectedSuggestionIndex(prev =>
-          prev < suggestions.length - 1 ? prev + 1 : 0
-        );
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        setSelectedSuggestionIndex(prev => prev > 0 ? prev - 1 : suggestions.length - 1);
-        break;
       case 'Tab':
         e.preventDefault();
         if (suggestions.length > 0) {
           setSearchQuery(suggestions[0]);
           setShowSuggestions(false);
-          setSelectedSuggestionIndex(-1);
         }
         break;
       case 'Escape':
         setShowSuggestions(false);
-        setSelectedSuggestionIndex(-1);
         break;
     }
-  }, [showSuggestions, suggestions, selectedSuggestionIndex]);
+  }, [showSuggestions, suggestions]);
 
   // Handle input change
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setSearchQuery(value);
     setShowSuggestions(value.trim().length > 0);
-    setSelectedSuggestionIndex(-1);
   }, []);
 
-  // Handle suggestion click
-  const handleSuggestionClick = useCallback((suggestion: string) => {
-    setSearchQuery(suggestion);
-    setShowSuggestions(false);
-    setSelectedSuggestionIndex(-1);
-  }, []);
 
   // Handle drag and drop - purely presentational, calls back to App
   const handleDragEnd = useCallback(async (event: DragEndEvent) => {
@@ -185,9 +165,17 @@ const KanbanBoardComponent = ({
       return;
     }
 
-    // Different column - call back to App to handle the move
+    // Multi-select drag: if the active card is selected and there are multiple
+    // selected cards, move all selected to the target column.
+    const activeIsSelected = selectedCompanies.has(parseInt(activeItem.id));
+    if (activeIsSelected && selectedCompanies.size > 1) {
+      await onMoveSelectedCompanies(targetColumn);
+      return;
+    }
+
+    // Single-card move
     await onMoveCompany(activeItem.id, targetColumn);
-  }, [companies, collections, onMoveCompany]);
+  }, [companies, collections, onMoveCompany, onMoveSelectedCompanies, selectedCompanies]);
 
   // Get color for column based on collection name
   function getColumnColor(collectionName: string): string {
@@ -267,6 +255,7 @@ const KanbanBoardComponent = ({
       <KanbanProvider
         columns={columns}
         data={filteredCompanies}
+        selectedItems={new Set(Array.from(selectedCompanies).map(id => id.toString()))}
         onDragEnd={handleDragEnd}
         onDragOver={() => {
           // Prevent the default drag over behavior that mutates data
@@ -279,32 +268,23 @@ const KanbanBoardComponent = ({
           const allSelected = columnCompanies.length > 0 &&
             columnCompanies.every(company => selectedCompanies.has(parseInt(company.id)));
           const someSelected = columnCompanies.some(company => selectedCompanies.has(parseInt(company.id)));
+          const headerChecked: boolean | 'indeterminate' = allSelected
+            ? true
+            : (someSelected ? 'indeterminate' : false);
 
           return (
             <KanbanBoard id={column.id} key={column.id}>
               <KanbanHeader>
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: column.color }}
+                  <div className="flex items-center gap-2 pl-3">
+                    <Checkbox
+                      checked={headerChecked}
+                      onCheckedChange={(checked) => onSelectAll(column.id, checked === true)}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
                     />
                     <span>{column.name}</span>
                     <Badge variant="secondary">{columnCompanies.length}</Badge>
-                  </div>
-
-                  {/* Select All Checkbox */}
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      checked={allSelected}
-                      ref={(el) => {
-                        if (el && el instanceof HTMLInputElement) {
-                          el.indeterminate = someSelected && !allSelected;
-                        }
-                      }}
-                      onCheckedChange={(checked) => onSelectAll(column.id, checked as boolean)}
-                    />
-                    <span className="text-xs text-muted-foreground">Select All</span>
                   </div>
                 </div>
               </KanbanHeader>
@@ -328,7 +308,9 @@ const KanbanBoardComponent = ({
                         <Checkbox
                           checked={selectedCompanies.has(parseInt(company.id))}
                           disabled={hasPendingOperations}
-                          onCheckedChange={(checked) => onCompanySelect(company.id, checked as boolean)}
+                          onCheckedChange={(checked) => onCompanySelect(company.id, checked === true)}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
                         />
                         <div className="flex-1">
                           <p className="m-0 font-medium text-sm">{company.company_name}</p>

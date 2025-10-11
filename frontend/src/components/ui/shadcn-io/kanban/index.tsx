@@ -55,12 +55,14 @@ type KanbanContextProps<
   columns: C[];
   data: T[];
   activeCardId: string | null;
+  selectedItems?: Set<string>;
 };
 
 const KanbanContext = createContext<KanbanContextProps>({
   columns: [],
   data: [],
   activeCardId: null,
+  selectedItems: new Set(),
 });
 
 export type KanbanBoardProps = {
@@ -77,8 +79,8 @@ export const KanbanBoard = ({ id, children, className }: KanbanBoardProps) => {
   return (
     <div
       className={cn(
-        'flex size-full min-h-40 flex-col divide-y overflow-hidden rounded-md bg-transparent text-xs shadow-sm ring-2 transition-all',
-        isOver ? 'ring-primary' : 'ring-transparent',
+        'flex size-full min-h-40 flex-col overflow-hidden rounded-md bg-transparent text-xs transition-all',
+        isOver ? 'ring-2 ring-primary' : '',
         className
       )}
       ref={setNodeRef}
@@ -109,11 +111,19 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
   } = useSortable({
     id,
   });
-  const { activeCardId } = useContext(KanbanContext) as KanbanContextProps;
+  const { activeCardId, selectedItems = new Set() } = useContext(KanbanContext) as KanbanContextProps;
+
+  const isSelected = selectedItems.has(id);
+  const isActiveCard = activeCardId === id;
+  const selectedCount = selectedItems.size;
+  const isMultiDrag = Boolean(activeCardId) && selectedCount > 1;
+  const shouldHideCard = isMultiDrag && isSelected;
 
   const style = {
     transition,
     transform: CSS.Transform.toString(transform),
+    // Hide the entire wrapper (keeps layout space) for selected items during multi-drag
+    visibility: shouldHideCard ? ('hidden' as const) : undefined,
   };
 
   return (
@@ -123,23 +133,35 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
           className={cn(
             'cursor-grab gap-4 rounded-md p-3 shadow-sm bg-secondary border',
             isDragging && 'pointer-events-none cursor-grabbing opacity-30',
+            // Hide all selected cards during a multi-select drag so only the overlay shows
+            shouldHideCard && 'opacity-0',
+            isSelected && !isDragging && !isMultiDrag && 'ring-2 ring-primary/50',
             className
           )}
         >
           {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
         </Card>
       </div>
-      {activeCardId === id && (
+      {isActiveCard && (
         <t.In>
-          <Card
-            className={cn(
-              'cursor-grab gap-4 rounded-md p-3 shadow-sm ring-2 ring-primary bg-secondary border',
-              isDragging && 'cursor-grabbing',
-              className
-            )}
-          >
-            {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
-          </Card>
+          {/* Multi-select drag overlay */}
+          {selectedCount > 1 ? (
+            <Card className="cursor-grabbing gap-3 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border transform -rotate-2">
+              <div className="flex items-center gap-2">
+                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">{selectedCount}</div>
+                <span className="text-sm font-medium">Multiple items</span>
+              </div>
+            </Card>
+          ) : (
+            <Card
+              className={cn(
+                'cursor-grabbing gap-4 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border',
+                className
+              )}
+            >
+              {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
+            </Card>
+          )}
         </t.In>
       )}
     </>
@@ -190,6 +212,7 @@ export type KanbanProviderProps<
   className?: string;
   columns: C[];
   data: T[];
+  selectedItems?: Set<string>;
   onDataChange?: (data: T[]) => void;
   onDragStart?: (event: DragStartEvent) => void;
   onDragEnd?: (event: DragEndEvent) => void;
@@ -207,14 +230,22 @@ export const KanbanProvider = <
   className,
   columns,
   data,
+  selectedItems = new Set(),
   onDataChange,
   ...props
 }: KanbanProviderProps<T, C>) => {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
   const sensors = useSensors(
-    useSensor(MouseSensor),
-    useSensor(TouchSensor),
+    // Require a small pointer movement to begin dragging so clicks on
+    // interactive children (e.g., checkboxes) don't start a drag.
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 8 },
+    }),
+    // Add a slight delay on touch to reduce accidental drags when tapping.
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 150, tolerance: 5 },
+    }),
     useSensor(KeyboardSensor)
   );
 
@@ -310,7 +341,7 @@ export const KanbanProvider = <
   };
 
   return (
-    <KanbanContext.Provider value={{ columns, data, activeCardId }}>
+    <KanbanContext.Provider value={{ columns, data, activeCardId, selectedItems }}>
       <DndContext
         accessibility={{ announcements }}
         collisionDetection={closestCenter}
