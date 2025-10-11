@@ -3,6 +3,7 @@ import KanbanBoardComponent from "./components/KanbanBoard";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, ICompany, ICollection } from "./utils/jam-api";
+import { updateCompanyLabels } from "./utils/jam-api";
 import {
   Sidebar,
   SidebarContent,
@@ -36,6 +37,44 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Label handlers (DB-backed)
+  const handleToggleFavorite = useCallback(async (companyId: string) => {
+    const numericId = parseInt(companyId);
+    const original = [...companies];
+    // Optimistic update
+    setCompanies(prev => prev.map(c => c.id === companyId ? { ...c, favorited: !c.favorited } : c));
+    try {
+      const updated = await updateCompanyLabels(numericId, { favorited: (original.find(c => c.id === companyId)?.favorited ? false : true) });
+      // Sync exact server response
+      setCompanies(prev => prev.map(c => c.id === companyId ? { ...c, favorited: updated.favorited } : c));
+    } catch (e) {
+      // rollback
+      setCompanies(original);
+      setError('Failed to update favorite');
+    }
+  }, [companies]);
+
+  const handleSetLabels = useCallback(async (companyId: string, updates: { status?: string | null; engagement?: string | null; company_type?: string | null; industry?: string | null; }) => {
+    const numericId = parseInt(companyId);
+    const original = [...companies];
+    // Optimistic
+    setCompanies(prev => prev.map(c => c.id === companyId ? { ...c, ...updates } : c));
+    try {
+      const updated = await updateCompanyLabels(numericId, updates);
+      setCompanies(prev => prev.map(c => c.id === companyId ? {
+        ...c,
+        favorited: updated.favorited,
+        status: updated.status ?? null,
+        engagement: updated.engagement ?? null,
+        company_type: updated.company_type ?? null,
+        industry: updated.industry ?? null,
+      } : c));
+    } catch (e) {
+      setCompanies(original);
+      setError('Failed to update labels');
+    }
+  }, [companies]);
+
   // Undo functionality
   interface UndoEntry {
     id: string;
@@ -66,13 +105,14 @@ function App() {
 
         for (const collection of collectionsResponse) {
           try {
-            const response = await getCollectionsById(collection.id, 0, 100);
+            const response = await getCollectionsById(collection.id, 0, 25);
 
             const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
               ...company,
               id: company.id.toString(),
               column: collection.id,
               name: company.company_name,
+              // keep existing backend-liked for now; favorited is local
             }));
 
             allCompanies.push(...kanbanItems);
@@ -343,6 +383,8 @@ function App() {
                 onCompanySelect={handleCompanySelect}
                 onSelectAll={handleSelectAll}
                 onClearError={handleClearError}
+                onToggleFavorite={handleToggleFavorite}
+                onSetLabels={handleSetLabels}
               />
             </div>
           </SidebarInset>

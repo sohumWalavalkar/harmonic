@@ -1,6 +1,7 @@
 # app/main.py
 
 import randomname
+import random
 from fastapi import FastAPI
 from fastapi.concurrency import asynccontextmanager
 from sqlalchemy import text
@@ -16,6 +17,16 @@ async def lifespan(app: FastAPI):
     database.Base.metadata.create_all(bind=database.engine)
 
     db = database.SessionLocal()
+    # Ensure new columns exist (dev convenience; not a replacement for migrations)
+    db.execute(text("""
+ALTER TABLE IF EXISTS companies
+  ADD COLUMN IF NOT EXISTS favorited BOOLEAN DEFAULT FALSE NOT NULL,
+  ADD COLUMN IF NOT EXISTS status VARCHAR NULL,
+  ADD COLUMN IF NOT EXISTS engagement VARCHAR NULL,
+  ADD COLUMN IF NOT EXISTS company_type VARCHAR NULL,
+  ADD COLUMN IF NOT EXISTS industry VARCHAR NULL;
+"""))
+    db.commit()
     if not db.query(database.Settings).get("seeded"):
         seed_database(db)
 
@@ -52,25 +63,72 @@ def seed_database(db: Session):
     # Create companies and assign them to collections
     companies = []
 
+    status_options = [
+        "contacted",
+        "responded",
+        "meeting-scheduled",
+        "in-progress",
+        "on-hold",
+        "closed",
+        None,
+    ]
+    engagement_options = [
+        "hot-lead",
+        "warm-lead",
+        "cold-lead",
+        "follow-up",
+        None,
+    ]
+    company_type_options = [
+        "startup",
+        "enterprise",
+        "sme",
+        "nonprofit",
+        None,
+    ]
+    industry_options = [
+        "tech",
+        "finance",
+        "healthcare",
+        "retail",
+        "manufacturing",
+        None,
+    ]
+
     # First 10,000 companies go to "My List"
     for i in range(10000):
         companies.append(database.Company(
             company_name=randomname.get_name().replace("-", " ").title(),
-            collection_id=my_list.id
+            collection_id=my_list.id,
+            favorited=(i % 97 == 0),
+            status=random.choice(status_options),
+            engagement=random.choice(engagement_options),
+            company_type=random.choice(company_type_options),
+            industry=random.choice(industry_options),
         ))
 
     # Next 10 companies go to "Liked Companies List" (also in My List)
     for i in range(10):
         companies.append(database.Company(
             company_name=randomname.get_name().replace("-", " ").title(),
-            collection_id=liked_companies.id
+            collection_id=liked_companies.id,
+            favorited=(i % 2 == 0),
+            status=random.choice(status_options),
+            engagement=random.choice(engagement_options),
+            company_type=random.choice(company_type_options),
+            industry=random.choice(industry_options),
         ))
 
     # Next 50 companies go to "Companies to Ignore List"
     for i in range(50):
         companies.append(database.Company(
             company_name=randomname.get_name().replace("-", " ").title(),
-            collection_id=companies_to_ignore.id
+            collection_id=companies_to_ignore.id,
+            favorited=False,
+            status=random.choice(status_options),
+            engagement=random.choice(engagement_options),
+            company_type=random.choice(company_type_options),
+            industry=random.choice(industry_options),
         ))
 
     db.bulk_save_objects(companies)

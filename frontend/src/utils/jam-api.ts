@@ -4,6 +4,11 @@ export interface ICompany {
     id: number;
     company_name: string;
     liked: boolean;
+    favorited?: boolean;
+    status?: string | null;
+    engagement?: string | null;
+    company_type?: string | null;
+    industry?: string | null;
 }
 
 export interface ICollection {
@@ -55,6 +60,24 @@ export async function getCollectionsMetadata(): Promise<ICollection[]> {
         return response.data;
     } catch (error) {
         console.error('Error fetching companies:', error);
+        throw error;
+    }
+}
+
+export interface CompanyLabelsUpdatePayload {
+    favorited?: boolean;
+    status?: string | null;
+    engagement?: string | null;
+    company_type?: string | null;
+    industry?: string | null;
+}
+
+export async function updateCompanyLabels(companyId: number, payload: CompanyLabelsUpdatePayload): Promise<ICompany> {
+    try {
+        const response = await axios.patch(`${BASE_URL}/companies/${companyId}/labels`, payload);
+        return response.data;
+    } catch (error) {
+        console.error('Error updating company labels:', error);
         throw error;
     }
 }
