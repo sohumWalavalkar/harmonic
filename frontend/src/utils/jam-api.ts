@@ -105,3 +105,15 @@ export async function moveCompaniesToCollection(companyIds: number[], collection
         throw error;
     }
 }
+
+export async function moveAllInCollection(sourceCollectionId: string, targetCollectionId: string): Promise<{ moved: number }> {
+    try {
+        const response = await axios.post(`${BASE_URL}/collections/${sourceCollectionId}/move-all`, {
+            target_collection_id: targetCollectionId,
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error moving all companies in collection:', error);
+        throw error;
+    }
+}

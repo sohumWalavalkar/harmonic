@@ -87,6 +87,14 @@ interface KanbanBoardComponentProps {
   // labels
   onToggleFavorite: (companyId: string) => void;
   onSetLabels: (companyId: string, updates: { status?: string | null; engagement?: string | null; company_type?: string | null; industry?: string | null; }) => void;
+  // pagination
+  pageByColumn?: Record<string, number>;
+  pageSize?: number;
+  totalByColumn?: Record<string, number>;
+  onPageChange?: (columnId: string, page: number) => void;
+  // Treat select-all as multi-select drag across entire column
+  selectAllColumns?: Set<string>;
+  onMoveAllFromColumn?: (sourceColumnId: string, targetColumnId: string) => Promise<void>;
 }
 
 const KanbanBoardComponent = ({
@@ -103,6 +111,12 @@ const KanbanBoardComponent = ({
   onClearError,
   onToggleFavorite,
   onSetLabels,
+  pageByColumn,
+  pageSize,
+  totalByColumn,
+  onPageChange,
+  selectAllColumns,
+  onMoveAllFromColumn,
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -431,6 +445,12 @@ const KanbanBoardComponent = ({
     const targetColumn = overItem?.column ||
       overColumn?.id ||
       activeItem.column;
+
+    // If entire column is selected, move all from that column
+    if (selectAllColumns?.has(activeItem.column) && onMoveAllFromColumn) {
+      await onMoveAllFromColumn(activeItem.column, targetColumn);
+      return;
+    }
 
     if (activeItem.column === targetColumn) {
       // Same column - just reorder (no API call needed for now)
@@ -816,6 +836,8 @@ const KanbanBoardComponent = ({
         columns={columns}
         data={filteredCompanies}
         selectedItems={new Set(Array.from(selectedCompanies).map(id => id.toString()))}
+        selectAllColumns={selectAllColumns}
+        totalByColumn={totalByColumn}
         onDragEnd={handleDragEnd}
         onDragOver={() => {
           // Prevent the default drag over behavior that mutates data
@@ -825,12 +847,13 @@ const KanbanBoardComponent = ({
       >
         {(column) => {
           const columnCompanies = companies.filter(company => company.column === column.id);
+          const isWholeColumnSelected = selectAllColumns?.has(column.id) ?? false;
           const allSelected = columnCompanies.length > 0 &&
             columnCompanies.every(company => selectedCompanies.has(parseInt(company.id)));
           const someSelected = columnCompanies.some(company => selectedCompanies.has(parseInt(company.id)));
-          const headerChecked: boolean | 'indeterminate' = allSelected
+          const headerChecked: boolean | 'indeterminate' = isWholeColumnSelected ? true : (allSelected
             ? true
-            : (someSelected ? 'indeterminate' : false);
+            : (someSelected ? 'indeterminate' : false));
 
           return (
             <KanbanBoard id={column.id} key={column.id}>
@@ -844,12 +867,18 @@ const KanbanBoardComponent = ({
                       onClick={(e) => e.stopPropagation()}
                     />
                     <span>{column.name}</span>
-                    <Badge variant="secondary">{columnCompanies.length}</Badge>
+                    <Badge variant="secondary">{totalByColumn?.[column.id] ?? columnCompanies.length}</Badge>
                   </div>
                 </div>
               </KanbanHeader>
 
-              <KanbanCards id={column.id}>
+              <KanbanCards
+                id={column.id}
+                page={pageByColumn?.[column.id] ?? 1}
+                pageSize={pageSize ?? 25}
+                total={totalByColumn?.[column.id]}
+                onPageChange={onPageChange}
+              >
                 {(item) => {
                   const company = item as CompanyKanbanItem;
                   const isPending = Array.from(pendingOperations.keys()).some(opId =>

@@ -6,6 +6,7 @@ import type {
   DragEndEvent,
   DragOverEvent,
   DragStartEvent,
+  CollisionDetection,
 } from '@dnd-kit/core';
 import {
   closestCenter,
@@ -14,6 +15,7 @@ import {
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
+  pointerWithin,
   useDroppable,
   useSensor,
   useSensors,
@@ -25,12 +27,14 @@ import {
   type HTMLAttributes,
   type ReactNode,
   useContext,
+  useRef,
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 import tunnel from 'tunnel-rat';
 import { Card } from '@/components/ui/card';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { SimplePagination } from '@/components/ui/pagination';
 import { cn } from '@/lib/utils';
 
 const t = tunnel();
@@ -56,6 +60,8 @@ type KanbanContextProps<
   data: T[];
   activeCardId: string | null;
   selectedItems?: Set<string>;
+  selectAllColumns?: Set<string>;
+  totalByColumn?: Record<string, number>;
 };
 
 const KanbanContext = createContext<KanbanContextProps>({
@@ -72,15 +78,15 @@ export type KanbanBoardProps = {
 };
 
 export const KanbanBoard = ({ id, children, className }: KanbanBoardProps) => {
-  const { isOver, setNodeRef } = useDroppable({
+  const { setNodeRef } = useDroppable({
     id,
   });
+  // No outline on hover/drag; context is not needed here anymore
 
   return (
     <div
       className={cn(
         'flex size-full min-h-40 flex-col overflow-hidden rounded-md bg-transparent text-xs transition-all',
-        isOver ? 'ring-2 ring-primary' : '',
         className
       )}
       ref={setNodeRef}
@@ -111,7 +117,7 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
   } = useSortable({
     id,
   });
-  const { activeCardId, selectedItems = new Set() } = useContext(KanbanContext) as KanbanContextProps;
+  const { activeCardId, selectedItems = new Set(), data, selectAllColumns, totalByColumn } = useContext(KanbanContext) as KanbanContextProps;
 
   const isSelected = selectedItems.has(id);
   const isActiveCard = activeCardId === id;
@@ -145,14 +151,24 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
       {isActiveCard && (
         <t.In>
           {/* Multi-select drag overlay */}
-          {selectedCount > 1 ? (
+          {(() => {
+            const activeItem = data.find((item) => item.id === id);
+            const activeColumnId = activeItem?.column;
+            const isWholeColumn = activeColumnId ? selectAllColumns?.has(activeColumnId) : false;
+            const columnCount = activeColumnId
+              ? (typeof totalByColumn?.[activeColumnId] === 'number'
+                  ? totalByColumn![activeColumnId]
+                  : data.filter((d) => d.column === activeColumnId).length)
+              : selectedCount;
+            const displayCount = isWholeColumn ? columnCount : selectedCount;
+            return displayCount > 1 ? (
             <Card className="cursor-grabbing gap-3 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border transform -rotate-2">
               <div className="flex items-center gap-2">
-                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">{selectedCount}</div>
+                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">{displayCount}</div>
                 <span className="text-sm font-medium">Multiple items</span>
               </div>
             </Card>
-          ) : (
+            ) : (
             <Card
               className={cn(
                 'cursor-grabbing gap-4 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border',
@@ -161,7 +177,8 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
             >
               {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
             </Card>
-          )}
+            );
+          })()}
         </t.In>
       )}
     </>
@@ -172,25 +189,49 @@ export type KanbanCardsProps<T extends KanbanItemProps = KanbanItemProps> =
   Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'id'> & {
     children: (item: T) => ReactNode;
     id: string;
+    // pagination
+    page?: number;
+    pageSize?: number;
+    total?: number;
+    onPageChange?: (columnId: string, page: number) => void;
   };
 
 export const KanbanCards = <T extends KanbanItemProps = KanbanItemProps>({
   children,
   className,
+  page = 1,
+  pageSize = 25,
+  total,
+  onPageChange,
   ...props
 }: KanbanCardsProps<T>) => {
   const { data } = useContext(KanbanContext) as KanbanContextProps<T>;
-  const filteredData = data.filter((item) => item.column === props.id);
-  const items = filteredData.map((item) => item.id);
+  const allColumnData = data.filter((item) => item.column === props.id);
+  const items = allColumnData.map((item) => item.id);
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
+  const pageData = allColumnData.slice(start, end);
+  const totalItems = typeof total === 'number' ? total : allColumnData.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
 
   return (
-    <ScrollArea className="overflow-hidden">
+    <ScrollArea className="overflow-hidden" viewportRef={viewportRef}>
       <SortableContext items={items}>
         <div
           className={cn('flex flex-grow flex-col gap-2 p-2', className)}
           {...props}
         >
-          {filteredData.map(children)}
+          {pageData.map(children)}
+          {totalItems > 0 && (
+            <SimplePagination
+              page={page}
+              totalPages={totalPages}
+              onPageChange={(next) => onPageChange?.(props.id, next)}
+              className="mt-2"
+            />
+          )}
         </div>
       </SortableContext>
       <ScrollBar orientation="vertical" />
@@ -213,6 +254,8 @@ export type KanbanProviderProps<
   columns: C[];
   data: T[];
   selectedItems?: Set<string>;
+  selectAllColumns?: Set<string>;
+  totalByColumn?: Record<string, number>;
   onDataChange?: (data: T[]) => void;
   onDragStart?: (event: DragStartEvent) => void;
   onDragEnd?: (event: DragEndEvent) => void;
@@ -231,10 +274,38 @@ export const KanbanProvider = <
   columns,
   data,
   selectedItems = new Set(),
+  selectAllColumns,
+  totalByColumn,
   onDataChange,
   ...props
 }: KanbanProviderProps<T, C>) => {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+
+  // Collision detection that prefers the container under the pointer, including empty containers
+  const itemIdSet = new Set(data.map((d) => d.id));
+  const containerIdSet = new Set<string>([
+    ...columns.map((c) => c.id),
+    ...columns.map((c) => `${c.id}__empty`),
+  ]);
+  const columnAwareCollision: CollisionDetection = (args) => {
+    const pointerHits = pointerWithin(args);
+    if (pointerHits.length > 0) {
+      // Prefer sortable items (for reordering), else containers (including empty)
+      const overItem = pointerHits.find((c) => itemIdSet.has(c.id as string));
+      if (overItem) return [overItem];
+      const overContainer = pointerHits.find((c) => containerIdSet.has(c.id as string));
+      if (overContainer) return [overContainer];
+      return [pointerHits[0]];
+    }
+    const center = closestCenter(args);
+    if (center.length > 0) {
+      const overItem = center.find((c) => itemIdSet.has(c.id as string));
+      if (overItem) return [overItem];
+      const overContainer = center.find((c) => containerIdSet.has(c.id as string));
+      if (overContainer) return [overContainer];
+    }
+    return center;
+  };
 
   const sensors = useSensors(
     // Require a small pointer movement to begin dragging so clicks on
@@ -341,10 +412,10 @@ export const KanbanProvider = <
   };
 
   return (
-    <KanbanContext.Provider value={{ columns, data, activeCardId, selectedItems }}>
+    <KanbanContext.Provider value={{ columns, data, activeCardId, selectedItems, selectAllColumns, totalByColumn }}>
       <DndContext
         accessibility={{ announcements }}
-        collisionDetection={closestCenter}
+        collisionDetection={columnAwareCollision}
         onDragEnd={handleDragEnd}
         onDragOver={handleDragOver}
         onDragStart={handleDragStart}

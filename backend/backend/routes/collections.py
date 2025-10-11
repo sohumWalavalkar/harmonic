@@ -68,3 +68,32 @@ def get_company_collection_by_id(
         companies=companies,
         total=total_count,
     )
+
+
+class MoveAllRequest(BaseModel):
+    target_collection_id: uuid.UUID
+
+
+@router.post("/{collection_id}/move-all")
+def move_all_companies_in_collection(
+    collection_id: uuid.UUID,
+    request: MoveAllRequest,
+    db: Session = Depends(database.get_db),
+):
+    """Move all companies from one collection to another in a single operation."""
+    # Ensure collections exist
+    source = db.query(database.CompanyCollection).get(collection_id)
+    target = db.query(database.CompanyCollection).get(request.target_collection_id)
+    if not source or not target:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Collection not found")
+
+    # Execute bulk update
+    result = (
+        db.query(database.Company)
+        .filter(database.Company.collection_id == collection_id)
+        .update({database.Company.collection_id: request.target_collection_id})
+    )
+    db.commit()
+
+    return {"moved": int(result)}
