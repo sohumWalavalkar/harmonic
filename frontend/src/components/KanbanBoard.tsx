@@ -13,11 +13,14 @@ import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Hexagon, Factory } from "lucide-react";
+import { Activity, Hexagon, Factory, Filter as FilterIcon, Star } from "lucide-react";
 import { ICollection } from "../utils/jam-api";
 // Label option sets
 const STATUS_OPTIONS = [
@@ -102,6 +105,26 @@ const KanbanBoardComponent = ({
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filters, setFilters] = useState({
+    favoritesOnly: false,
+    likedOnly: false,
+    statuses: new Set<string>(),
+    engagements: new Set<string>(),
+    types: new Set<string>(),
+    industries: new Set<string>(),
+  });
+
+  const clearAllFilters = useCallback(() => {
+    setFilters({
+      favoritesOnly: false,
+      likedOnly: false,
+      statuses: new Set<string>(),
+      engagements: new Set<string>(),
+      types: new Set<string>(),
+      industries: new Set<string>(),
+    });
+  }, []);
 
   // Fuzzy search function
   const fuzzySearch = (query: string, text: string): boolean => {
@@ -150,11 +173,30 @@ const KanbanBoardComponent = ({
 
   // Filter companies based on search query
   const filteredCompanies = useMemo(() => {
-    if (!searchQuery.trim()) return companies;
-    return companies.filter(company =>
-      fuzzySearch(searchQuery, company.company_name)
-    );
-  }, [companies, searchQuery]);
+    const textFiltered = !searchQuery.trim()
+      ? companies
+      : companies.filter(company => fuzzySearch(searchQuery, company.company_name));
+
+    const hasAnyFilter =
+      filters.favoritesOnly ||
+      filters.likedOnly ||
+      filters.statuses.size > 0 ||
+      filters.engagements.size > 0 ||
+      filters.types.size > 0 ||
+      filters.industries.size > 0;
+
+    if (!hasAnyFilter) return textFiltered;
+
+    return textFiltered.filter((c) => {
+      if (filters.favoritesOnly && !c.favorited) return false;
+      if (filters.likedOnly && !c.liked) return false;
+      if (filters.statuses.size > 0 && (!c.status || !filters.statuses.has(c.status))) return false;
+      if (filters.engagements.size > 0 && (!c.engagement || !filters.engagements.has(c.engagement))) return false;
+      if (filters.types.size > 0 && (!c.company_type || !filters.types.has(c.company_type))) return false;
+      if (filters.industries.size > 0 && (!c.industry || !filters.industries.has(c.industry))) return false;
+      return true;
+    });
+  }, [companies, searchQuery, filters]);
 
   // Create columns from collections
   const columns = collections.map(collection => ({
@@ -271,9 +313,9 @@ const KanbanBoardComponent = ({
         </div>
       )}
 
-      {/* Search Bar with Inline Autocomplete */}
-      <div className="mb-4 relative">
-        <div className="relative border border-input bg-background rounded-md overflow-hidden">
+      {/* Search + Filters Bar */}
+      <div className="mb-4 relative flex items-start gap-2">
+        <div className="relative flex-1 border border-input bg-background rounded-md overflow-hidden">
           {/* Background suggestion text */}
           {showSuggestions &&
             suggestions.length > 0 &&
@@ -299,7 +341,160 @@ const KanbanBoardComponent = ({
             onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
           />
         </div>
+
+        {/* Filters dropdown */}
+        <DropdownMenu open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="shrink-0 h-9">
+              <FilterIcon className="h-4 w-4 mr-2" />
+              Filter
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-64">
+            <DropdownMenuLabel>Quick filters</DropdownMenuLabel>
+            <DropdownMenuCheckboxItem
+              checked={filters.favoritesOnly}
+              onCheckedChange={(v) => setFilters((f) => ({ ...f, favoritesOnly: v === true }))}
+            >
+              <Star className="h-4 w-4 text-amber-500" /> Favorites only
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={filters.likedOnly}
+              onCheckedChange={(v) => setFilters((f) => ({ ...f, likedOnly: v === true }))}
+            >
+              👍 Liked only
+            </DropdownMenuCheckboxItem>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Status</DropdownMenuLabel>
+            <div className="px-1 py-1">
+              {STATUS_OPTIONS.map((opt) => (
+                <DropdownMenuCheckboxItem
+                  key={opt.value}
+                  checked={filters.statuses.has(opt.value)}
+                  onCheckedChange={(v) =>
+                    setFilters((f) => {
+                      const next = new Set(f.statuses);
+                      v === true ? next.add(opt.value) : next.delete(opt.value);
+                      return { ...f, statuses: next };
+                    })
+                  }
+                >
+                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </div>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Engagement</DropdownMenuLabel>
+            <div className="px-1 py-1">
+              {ENGAGEMENT_OPTIONS.map((opt) => (
+                <DropdownMenuCheckboxItem
+                  key={opt.value}
+                  checked={filters.engagements.has(opt.value)}
+                  onCheckedChange={(v) =>
+                    setFilters((f) => {
+                      const next = new Set(f.engagements);
+                      v === true ? next.add(opt.value) : next.delete(opt.value);
+                      return { ...f, engagements: next };
+                    })
+                  }
+                >
+                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </div>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Type</DropdownMenuLabel>
+            <div className="px-1 py-1">
+              {COMPANY_TYPE_OPTIONS.map((opt) => (
+                <DropdownMenuCheckboxItem
+                  key={opt.value}
+                  checked={filters.types.has(opt.value)}
+                  onCheckedChange={(v) =>
+                    setFilters((f) => {
+                      const next = new Set(f.types);
+                      v === true ? next.add(opt.value) : next.delete(opt.value);
+                      return { ...f, types: next };
+                    })
+                  }
+                >
+                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </div>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Industry</DropdownMenuLabel>
+            <div className="px-1 py-1">
+              {INDUSTRY_OPTIONS.map((opt) => (
+                <DropdownMenuCheckboxItem
+                  key={opt.value}
+                  checked={filters.industries.has(opt.value)}
+                  onCheckedChange={(v) =>
+                    setFilters((f) => {
+                      const next = new Set(f.industries);
+                      v === true ? next.add(opt.value) : next.delete(opt.value);
+                      return { ...f, industries: next };
+                    })
+                  }
+                >
+                  <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </div>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); clearAllFilters(); }}>
+              Clear all filters
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+
+      {/* Active filter chips */}
+      {(filters.favoritesOnly || filters.likedOnly || filters.statuses.size || filters.engagements.size || filters.types.size || filters.industries.size) ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {filters.favoritesOnly && (
+            <Badge variant="secondary" className="gap-1">
+              <Star className="h-3 w-3 text-amber-500" /> Favorites
+              <button className="ml-1" onClick={() => setFilters((f) => ({ ...f, favoritesOnly: false }))}>×</button>
+            </Badge>
+          )}
+          {filters.likedOnly && (
+            <Badge variant="secondary" className="gap-1">
+              👍 Liked
+              <button className="ml-1" onClick={() => setFilters((f) => ({ ...f, likedOnly: false }))}>×</button>
+            </Badge>
+          )}
+          {Array.from(filters.statuses).map(v => (
+            <Badge key={`s-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getStatusMeta(v)?.dot}`} /> {getStatusMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.statuses); next.delete(v); return { ...f, statuses: next }; })}>×</button>
+            </Badge>
+          ))}
+          {Array.from(filters.engagements).map(v => (
+            <Badge key={`e-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getEngagementMeta(v)?.dot}`} /> {getEngagementMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.engagements); next.delete(v); return { ...f, engagements: next }; })}>×</button>
+            </Badge>
+          ))}
+          {Array.from(filters.types).map(v => (
+            <Badge key={`t-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getTypeMeta(v)?.dot}`} /> {getTypeMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.types); next.delete(v); return { ...f, types: next }; })}>×</button>
+            </Badge>
+          ))}
+          {Array.from(filters.industries).map(v => (
+            <Badge key={`i-${v}`} variant="secondary" className="gap-1">
+              <span className={`h-2 w-2 rounded-full ${getIndustryMeta(v)?.dot}`} /> {getIndustryMeta(v)?.label ?? v}
+              <button className="ml-1" onClick={() => setFilters((f) => { const next = new Set(f.industries); next.delete(v); return { ...f, industries: next }; })}>×</button>
+            </Badge>
+          ))}
+          <Button variant="ghost" size="sm" onClick={clearAllFilters}>Clear all</Button>
+        </div>
+      ) : null}
 
       {/* Kanban Board */}
       <KanbanProvider
