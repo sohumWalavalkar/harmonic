@@ -836,6 +836,8 @@ const KanbanBoardComponent = ({
         columns={columns}
         data={filteredCompanies}
         selectedItems={new Set(Array.from(selectedCompanies).map(id => id.toString()))}
+        selectAllColumns={selectAllColumns}
+        totalByColumn={totalByColumn}
         onDragEnd={handleDragEnd}
         onDragOver={() => {
           // Prevent the default drag over behavior that mutates data

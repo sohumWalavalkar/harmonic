@@ -60,6 +60,8 @@ type KanbanContextProps<
   data: T[];
   activeCardId: string | null;
   selectedItems?: Set<string>;
+  selectAllColumns?: Set<string>;
+  totalByColumn?: Record<string, number>;
 };
 
 const KanbanContext = createContext<KanbanContextProps>({
@@ -117,7 +119,7 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
   } = useSortable({
     id,
   });
-  const { activeCardId, selectedItems = new Set() } = useContext(KanbanContext) as KanbanContextProps;
+  const { activeCardId, selectedItems = new Set(), data, selectAllColumns, totalByColumn } = useContext(KanbanContext) as KanbanContextProps;
 
   const isSelected = selectedItems.has(id);
   const isActiveCard = activeCardId === id;
@@ -151,14 +153,24 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
       {isActiveCard && (
         <t.In>
           {/* Multi-select drag overlay */}
-          {selectedCount > 1 ? (
+          {(() => {
+            const activeItem = data.find((item) => item.id === id);
+            const activeColumnId = activeItem?.column;
+            const isWholeColumn = activeColumnId ? selectAllColumns?.has(activeColumnId) : false;
+            const columnCount = activeColumnId
+              ? (typeof totalByColumn?.[activeColumnId] === 'number'
+                  ? totalByColumn![activeColumnId]
+                  : data.filter((d) => d.column === activeColumnId).length)
+              : selectedCount;
+            const displayCount = isWholeColumn ? columnCount : selectedCount;
+            return displayCount > 1 ? (
             <Card className="cursor-grabbing gap-3 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border transform -rotate-2">
               <div className="flex items-center gap-2">
-                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">{selectedCount}</div>
+                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">{displayCount}</div>
                 <span className="text-sm font-medium">Multiple items</span>
               </div>
             </Card>
-          ) : (
+            ) : (
             <Card
               className={cn(
                 'cursor-grabbing gap-4 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border',
@@ -167,7 +179,8 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
             >
               {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
             </Card>
-          )}
+            );
+          })()}
         </t.In>
       )}
     </>
@@ -243,6 +256,8 @@ export type KanbanProviderProps<
   columns: C[];
   data: T[];
   selectedItems?: Set<string>;
+  selectAllColumns?: Set<string>;
+  totalByColumn?: Record<string, number>;
   onDataChange?: (data: T[]) => void;
   onDragStart?: (event: DragStartEvent) => void;
   onDragEnd?: (event: DragEndEvent) => void;
@@ -261,6 +276,8 @@ export const KanbanProvider = <
   columns,
   data,
   selectedItems = new Set(),
+  selectAllColumns,
+  totalByColumn,
   onDataChange,
   ...props
 }: KanbanProviderProps<T, C>) => {
@@ -397,7 +414,7 @@ export const KanbanProvider = <
   };
 
   return (
-    <KanbanContext.Provider value={{ columns, data, activeCardId, selectedItems }}>
+    <KanbanContext.Provider value={{ columns, data, activeCardId, selectedItems, selectAllColumns, totalByColumn }}>
       <DndContext
         accessibility={{ announcements }}
         collisionDetection={columnAwareCollision}
