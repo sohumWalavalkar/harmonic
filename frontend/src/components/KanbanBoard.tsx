@@ -108,6 +108,13 @@ const KanbanBoardComponent = ({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchHintKey = useMemo(() => {
+    if (typeof navigator !== 'undefined') {
+      const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+      return isMac ? '⌘F' : 'Ctrl F';
+    }
+    return '⌘F';
+  }, []);
   const [filters, setFilters] = useState({
     favoritesOnly: false,
     statuses: new Set<string>(),
@@ -732,6 +739,13 @@ const KanbanBoardComponent = ({
           </DropdownMenuContent>
         </DropdownMenu>
         <div className="relative flex-1 border border-input bg-background rounded-md overflow-hidden">
+          {/* Visual key hint when empty */}
+          {searchQuery.trim().length === 0 && (
+            <div className="absolute inset-y-0 left-0 flex items-center pointer-events-none px-3 text-muted-foreground z-0">
+              <span className="mr-2 rounded border bg-muted px-1.5 py-0.5 text-[10px] leading-none">{searchHintKey}</span>
+              <span className="text-sm">Search companies...</span>
+            </div>
+          )}
           {/* Background suggestion text */}
           {showSuggestions &&
             suggestions.length > 0 &&
@@ -748,7 +762,7 @@ const KanbanBoardComponent = ({
           {/* Input field */}
           <input
             type="text"
-            placeholder="Search companies..."
+            placeholder=""
             className="w-full bg-transparent px-3 py-2 text-sm outline-none relative z-10"
             value={searchQuery}
             onChange={handleInputChange}
