@@ -51,7 +51,6 @@ const KanbanBoardComponent = ({
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
 
   // Fuzzy search function
   const fuzzySearch = (query: string, text: string): boolean => {
@@ -119,45 +118,26 @@ const KanbanBoardComponent = ({
     if (!showSuggestions || suggestions.length === 0) return;
 
     switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        setSelectedSuggestionIndex(prev =>
-          prev < suggestions.length - 1 ? prev + 1 : 0
-        );
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        setSelectedSuggestionIndex(prev => prev > 0 ? prev - 1 : suggestions.length - 1);
-        break;
       case 'Tab':
         e.preventDefault();
         if (suggestions.length > 0) {
           setSearchQuery(suggestions[0]);
           setShowSuggestions(false);
-          setSelectedSuggestionIndex(-1);
         }
         break;
       case 'Escape':
         setShowSuggestions(false);
-        setSelectedSuggestionIndex(-1);
         break;
     }
-  }, [showSuggestions, suggestions, selectedSuggestionIndex]);
+  }, [showSuggestions, suggestions]);
 
   // Handle input change
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setSearchQuery(value);
     setShowSuggestions(value.trim().length > 0);
-    setSelectedSuggestionIndex(-1);
   }, []);
 
-  // Handle suggestion click
-  const handleSuggestionClick = useCallback((suggestion: string) => {
-    setSearchQuery(suggestion);
-    setShowSuggestions(false);
-    setSelectedSuggestionIndex(-1);
-  }, []);
 
   // Handle drag and drop - purely presentational, calls back to App
   const handleDragEnd = useCallback(async (event: DragEndEvent) => {
