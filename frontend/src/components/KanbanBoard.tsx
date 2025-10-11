@@ -92,6 +92,9 @@ interface KanbanBoardComponentProps {
   pageSize?: number;
   totalByColumn?: Record<string, number>;
   onPageChange?: (columnId: string, page: number) => void;
+  // Treat select-all as multi-select drag across entire column
+  selectAllColumns?: Set<string>;
+  onMoveAllFromColumn?: (sourceColumnId: string, targetColumnId: string) => Promise<void>;
 }
 
 const KanbanBoardComponent = ({
@@ -112,6 +115,8 @@ const KanbanBoardComponent = ({
   pageSize,
   totalByColumn,
   onPageChange,
+  selectAllColumns,
+  onMoveAllFromColumn,
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -440,6 +445,12 @@ const KanbanBoardComponent = ({
     const targetColumn = overItem?.column ||
       overColumn?.id ||
       activeItem.column;
+
+    // If entire column is selected, move all from that column
+    if (selectAllColumns?.has(activeItem.column) && onMoveAllFromColumn) {
+      await onMoveAllFromColumn(activeItem.column, targetColumn);
+      return;
+    }
 
     if (activeItem.column === targetColumn) {
       // Same column - just reorder (no API call needed for now)
@@ -834,12 +845,13 @@ const KanbanBoardComponent = ({
       >
         {(column) => {
           const columnCompanies = companies.filter(company => company.column === column.id);
+          const isWholeColumnSelected = selectAllColumns?.has(column.id) ?? false;
           const allSelected = columnCompanies.length > 0 &&
             columnCompanies.every(company => selectedCompanies.has(parseInt(company.id)));
           const someSelected = columnCompanies.some(company => selectedCompanies.has(parseInt(company.id)));
-          const headerChecked: boolean | 'indeterminate' = allSelected
+          const headerChecked: boolean | 'indeterminate' = isWholeColumnSelected ? true : (allSelected
             ? true
-            : (someSelected ? 'indeterminate' : false);
+            : (someSelected ? 'indeterminate' : false));
 
           return (
             <KanbanBoard id={column.id} key={column.id}>

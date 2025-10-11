@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
 import KanbanBoardComponent from "./components/KanbanBoard";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
-import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, ICompany, ICollection } from "./utils/jam-api";
+import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, moveAllInCollection, ICompany, ICollection } from "./utils/jam-api";
 import { updateCompanyLabels } from "./utils/jam-api";
 import {
   Sidebar,
@@ -33,6 +33,7 @@ function App() {
   const [collections, setCollections] = useState<ICollection[]>([]);
   const [companies, setCompanies] = useState<CompanyKanbanItem[]>([]);
   const [selectedCompanies, setSelectedCompanies] = useState<Set<number>>(new Set());
+  const [selectAllColumns, setSelectAllColumns] = useState<Set<string>>(new Set());
   const [pendingOperations, setPendingOperations] = useState<Map<string, boolean>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -341,6 +342,41 @@ function App() {
     }
   }, [companies, selectedCompanies, collections]);
 
+  // Move-all when a whole column is selected and dragged
+  const handleMoveAllFromColumn = useCallback(async (sourceColumnId: string, targetColumnId: string) => {
+    if (sourceColumnId === targetColumnId) return;
+
+    setError(null);
+
+    // Snapshot originals for rollback
+    const originalCompanies = [...companies];
+    const originalTotals = { ...totalByCollection };
+    const countToMove = (totalByCollection[sourceColumnId] ?? 0);
+
+    // Optimistic UI: move visible items and update totals
+    setCompanies(prev => prev.map(c => c.column === sourceColumnId ? { ...c, column: targetColumnId } : c));
+    setTotalByCollection(prev => ({
+      ...prev,
+      [sourceColumnId]: 0,
+      [targetColumnId]: (prev[targetColumnId] ?? 0) + countToMove,
+    }));
+
+    try {
+      await moveAllInCollection(sourceColumnId, targetColumnId);
+      // Clear select-all flag for source
+      setSelectAllColumns(prev => {
+        const next = new Set(prev);
+        next.delete(sourceColumnId);
+        return next;
+      });
+    } catch (e) {
+      console.error('Failed to move all companies in column', e);
+      setCompanies(originalCompanies);
+      setTotalByCollection(originalTotals);
+      setError('Failed to move all companies in column');
+    }
+  }, [companies, totalByCollection]);
+
   // Undo function
   const handleUndo = useCallback(async () => {
     if (undoStack.length === 0) return;
@@ -376,6 +412,17 @@ function App() {
 
   // Handler for select all in a column
   const handleSelectAll = useCallback((columnId: string, checked: boolean) => {
+    if (checked) {
+      setSelectAllColumns(prev => new Set(prev).add(columnId));
+    } else {
+      setSelectAllColumns(prev => {
+        const next = new Set(prev);
+        next.delete(columnId);
+        return next;
+      });
+    }
+
+    // Also toggle visible selection for immediate UI affordance
     const columnCompanies = companies.filter(company => company.column === columnId);
     setSelectedCompanies(prev => {
       const newSelected = new Set(prev);
@@ -481,6 +528,8 @@ function App() {
                       pageSize={pageSize}
                       totalByColumn={totalByCollection}
                       onPageChange={handlePageChange}
+                      selectAllColumns={selectAllColumns}
+                      onMoveAllFromColumn={handleMoveAllFromColumn}
                     />
                   }
                 />
@@ -505,6 +554,8 @@ function App() {
                       pageSize={pageSize}
                       totalByColumn={totalByCollection}
                       onPageChange={handlePageChange}
+                      selectAllColumns={selectAllColumns}
+                      onMoveAllFromColumn={handleMoveAllFromColumn}
                     />
                   }
                 />
