@@ -6,6 +6,7 @@ import type {
   DragEndEvent,
   DragOverEvent,
   DragStartEvent,
+  CollisionDetection,
 } from '@dnd-kit/core';
 import {
   closestCenter,
@@ -14,6 +15,7 @@ import {
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
+  pointerWithin,
   useDroppable,
   useSensor,
   useSensors,
@@ -260,6 +262,32 @@ export const KanbanProvider = <
 }: KanbanProviderProps<T, C>) => {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
+  // Collision detection that prefers the container under the pointer, including empty containers
+  const itemIdSet = new Set(data.map((d) => d.id));
+  const containerIdSet = new Set<string>([
+    ...columns.map((c) => c.id),
+    ...columns.map((c) => `${c.id}__empty`),
+  ]);
+  const columnAwareCollision: CollisionDetection = (args) => {
+    const pointerHits = pointerWithin(args);
+    if (pointerHits.length > 0) {
+      // Prefer sortable items (for reordering), else containers (including empty)
+      const overItem = pointerHits.find((c) => itemIdSet.has(c.id as string));
+      if (overItem) return [overItem];
+      const overContainer = pointerHits.find((c) => containerIdSet.has(c.id as string));
+      if (overContainer) return [overContainer];
+      return [pointerHits[0]];
+    }
+    const center = closestCenter(args);
+    if (center.length > 0) {
+      const overItem = center.find((c) => itemIdSet.has(c.id as string));
+      if (overItem) return [overItem];
+      const overContainer = center.find((c) => containerIdSet.has(c.id as string));
+      if (overContainer) return [overContainer];
+    }
+    return center;
+  };
+
   const sensors = useSensors(
     // Require a small pointer movement to begin dragging so clicks on
     // interactive children (e.g., checkboxes) don't start a drag.
@@ -368,7 +396,7 @@ export const KanbanProvider = <
     <KanbanContext.Provider value={{ columns, data, activeCardId, selectedItems }}>
       <DndContext
         accessibility={{ announcements }}
-        collisionDetection={closestCenter}
+        collisionDetection={columnAwareCollision}
         onDragEnd={handleDragEnd}
         onDragOver={handleDragOver}
         onDragStart={handleDragStart}
