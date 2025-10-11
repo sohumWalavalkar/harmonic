@@ -881,9 +881,7 @@ const KanbanBoardComponent = ({
               >
                 {(item) => {
                   const company = item as CompanyKanbanItem;
-                  const isPending = Array.from(pendingOperations.keys()).some(opId =>
-                    opId.includes(company.id.toString())
-                  );
+                  // Pending visual state removed as per UX change
                   const labels = {
                     favorited: Boolean(company.favorited),
                     status: company.status ?? null,
@@ -898,7 +896,6 @@ const KanbanBoardComponent = ({
                       id={company.id.toString()}
                       key={company.id}
                       name={company.company_name}
-                      className={isPending ? "opacity-60 animate-pulse" : ""}
                     >
                       <div className="flex items-center gap-2">
                         <Checkbox
@@ -910,9 +907,6 @@ const KanbanBoardComponent = ({
                         />
                         <div className="flex-1 min-w-0">
                           <p className="m-0 font-medium text-sm truncate">{company.company_name}</p>
-                          {isPending && (
-                            <p className="m-0 text-xs text-blue-600">Moving...</p>
-                          )}
                         </div>
                         {/* Favorite star on top row */}
                         <span
