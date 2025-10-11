@@ -16,6 +16,16 @@ async def lifespan(app: FastAPI):
     database.Base.metadata.create_all(bind=database.engine)
 
     db = database.SessionLocal()
+    # Ensure new columns exist (dev convenience; not a replacement for migrations)
+    db.execute(text("""
+ALTER TABLE IF EXISTS companies
+  ADD COLUMN IF NOT EXISTS favorited BOOLEAN DEFAULT FALSE NOT NULL,
+  ADD COLUMN IF NOT EXISTS status VARCHAR NULL,
+  ADD COLUMN IF NOT EXISTS engagement VARCHAR NULL,
+  ADD COLUMN IF NOT EXISTS company_type VARCHAR NULL,
+  ADD COLUMN IF NOT EXISTS industry VARCHAR NULL;
+"""))
+    db.commit()
     if not db.query(database.Settings).get("seeded"):
         seed_database(db)
 

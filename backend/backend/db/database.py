@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     func,
+    Boolean,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
@@ -50,6 +51,12 @@ class Company(Base):
     id = Column(Integer, primary_key=True, index=True)
     company_name = Column(String, index=True)
     collection_id = Column(UUID(as_uuid=True), ForeignKey("company_collections.id"), nullable=True)
+    # Labels and favorited
+    favorited = Column(Boolean, nullable=False, server_default="false", default=False)
+    status = Column(String, nullable=True)
+    engagement = Column(String, nullable=True)
+    company_type = Column(String, nullable=True)
+    industry = Column(String, nullable=True)
 
 class CompanyCollection(Base):
     __tablename__ = "company_collections"
