@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
 import KanbanBoardComponent from "./components/KanbanBoard";
 import { ThemeProvider } from "./components/ThemeProvider";
@@ -36,6 +36,10 @@ function App() {
   const [pendingOperations, setPendingOperations] = useState<Map<string, boolean>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Pagination state per collection
+  const [offsetByCollection, setOffsetByCollection] = useState<Record<string, number>>({});
+  const [totalByCollection, setTotalByCollection] = useState<Record<string, number>>({});
+  const [isLoadingMoreByCollection, setIsLoadingMoreByCollection] = useState<Record<string, boolean>>({});
   const location = useLocation();
 
   // Label handlers (DB-backed)
@@ -96,12 +100,13 @@ function App() {
         const collectionsResponse = await getCollectionsMetadata();
         setCollections(collectionsResponse);
 
-        // Load companies from all collections
+        // Load companies from all collections (initial page per collection)
         const allCompanies: CompanyKanbanItem[] = [];
 
         for (const collection of collectionsResponse) {
           try {
-            const response = await getCollectionsById(collection.id, 0, 25);
+            const pageSize = 50;
+            const response = await getCollectionsById(collection.id, 0, pageSize);
 
             const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
               ...company,
@@ -112,6 +117,11 @@ function App() {
             }));
 
             allCompanies.push(...kanbanItems);
+
+            // Set initial offsets/totals
+            setOffsetByCollection(prev => ({ ...prev, [collection.id]: response.companies.length }));
+            setTotalByCollection(prev => ({ ...prev, [collection.id]: response.total }));
+            setIsLoadingMoreByCollection(prev => ({ ...prev, [collection.id]: false }));
           } catch (error) {
             console.error(`Error loading companies for collection ${collection.collection_name}:`, error);
           }
@@ -128,6 +138,42 @@ function App() {
 
     loadAllData();
   }, []);
+
+  const hasMoreByColumn = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (const c of collections) {
+      const loaded = offsetByCollection[c.id] ?? 0;
+      const total = totalByCollection[c.id] ?? 0;
+      map[c.id] = loaded < total;
+    }
+    return map;
+  }, [collections, offsetByCollection, totalByCollection]);
+
+  const handleEndReached = useCallback(async (columnId: string) => {
+    const currentOffset = offsetByCollection[columnId] ?? 0;
+    const total = totalByCollection[columnId] ?? 0;
+    if (currentOffset >= total) return;
+    if (isLoadingMoreByCollection[columnId]) return;
+
+    const pageSize = 50;
+    setIsLoadingMoreByCollection(prev => ({ ...prev, [columnId]: true }));
+    try {
+      const res = await getCollectionsById(columnId, currentOffset, pageSize);
+      const newItems: CompanyKanbanItem[] = res.companies.map(company => ({
+        ...company,
+        id: company.id.toString(),
+        column: columnId,
+        name: company.company_name,
+      }));
+      setCompanies(prev => [...prev, ...newItems]);
+      setOffsetByCollection(prev => ({ ...prev, [columnId]: currentOffset + newItems.length }));
+      setTotalByCollection(prev => ({ ...prev, [columnId]: res.total }));
+    } catch (e) {
+      console.error('Failed to load more companies', e);
+    } finally {
+      setIsLoadingMoreByCollection(prev => ({ ...prev, [columnId]: false }));
+    }
+  }, [offsetByCollection, totalByCollection, isLoadingMoreByCollection]);
 
   // Router handles URL <-> view; no manual sync needed
 
@@ -389,6 +435,9 @@ function App() {
                       onClearError={handleClearError}
                       onToggleFavorite={handleToggleFavorite}
                       onSetLabels={handleSetLabels}
+                      hasMoreByColumn={hasMoreByColumn}
+                      isLoadingMoreByColumn={isLoadingMoreByCollection}
+                      onEndReached={handleEndReached}
                     />
                   }
                 />
@@ -409,6 +458,9 @@ function App() {
                       onClearError={handleClearError}
                       onToggleFavorite={handleToggleFavorite}
                       onSetLabels={handleSetLabels}
+                      hasMoreByColumn={hasMoreByColumn}
+                      isLoadingMoreByColumn={isLoadingMoreByCollection}
+                      onEndReached={handleEndReached}
                     />
                   }
                 />

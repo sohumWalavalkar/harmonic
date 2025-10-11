@@ -24,7 +24,10 @@ import {
   createContext,
   type HTMLAttributes,
   type ReactNode,
+  type UIEventHandler,
+  useCallback,
   useContext,
+  useRef,
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -172,25 +175,56 @@ export type KanbanCardsProps<T extends KanbanItemProps = KanbanItemProps> =
   Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'id'> & {
     children: (item: T) => ReactNode;
     id: string;
+    onEndReached?: (columnId: string) => void;
+    endReachedOffset?: number; // px from bottom to trigger
+    hasMore?: boolean;
+    isLoadingMore?: boolean;
   };
 
 export const KanbanCards = <T extends KanbanItemProps = KanbanItemProps>({
   children,
   className,
+  onEndReached,
+  endReachedOffset = 200,
+  hasMore = false,
+  isLoadingMore = false,
   ...props
 }: KanbanCardsProps<T>) => {
   const { data } = useContext(KanbanContext) as KanbanContextProps<T>;
   const filteredData = data.filter((item) => item.column === props.id);
   const items = filteredData.map((item) => item.id);
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const isFetchingRef = useRef(false);
+
+  const handleScroll = useCallback<UIEventHandler<HTMLDivElement>>(
+    (e) => {
+      if (!hasMore || isLoadingMore || isFetchingRef.current) return;
+      const el = e.currentTarget;
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (distanceFromBottom <= endReachedOffset) {
+        isFetchingRef.current = true;
+        onEndReached?.(props.id);
+        // allow multiple triggers after parent toggles isLoadingMore
+        setTimeout(() => (isFetchingRef.current = false), 300);
+      }
+    },
+    [hasMore, isLoadingMore, endReachedOffset, onEndReached, props.id]
+  );
+
   return (
-    <ScrollArea className="overflow-hidden">
+    <ScrollArea className="overflow-hidden" viewportRef={viewportRef} onViewportScroll={handleScroll}>
       <SortableContext items={items}>
         <div
           className={cn('flex flex-grow flex-col gap-2 p-2', className)}
           {...props}
         >
           {filteredData.map(children)}
+          {(isLoadingMore || hasMore) && (
+            <div className="p-2 text-center text-muted-foreground text-xs">
+              {isLoadingMore ? 'Loading…' : 'Scroll to load more'}
+            </div>
+          )}
         </div>
       </SortableContext>
       <ScrollBar orientation="vertical" />

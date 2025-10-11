@@ -87,6 +87,10 @@ interface KanbanBoardComponentProps {
   // labels
   onToggleFavorite: (companyId: string) => void;
   onSetLabels: (companyId: string, updates: { status?: string | null; engagement?: string | null; company_type?: string | null; industry?: string | null; }) => void;
+  // infinite scroll
+  hasMoreByColumn?: Record<string, boolean>;
+  isLoadingMoreByColumn?: Record<string, boolean>;
+  onEndReached?: (columnId: string) => void;
 }
 
 const KanbanBoardComponent = ({
@@ -103,6 +107,9 @@ const KanbanBoardComponent = ({
   onClearError,
   onToggleFavorite,
   onSetLabels,
+  hasMoreByColumn,
+  isLoadingMoreByColumn,
+  onEndReached,
 }: KanbanBoardComponentProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -849,7 +856,12 @@ const KanbanBoardComponent = ({
                 </div>
               </KanbanHeader>
 
-              <KanbanCards id={column.id}>
+              <KanbanCards
+                id={column.id}
+                hasMore={Boolean(hasMoreByColumn?.[column.id])}
+                isLoadingMore={Boolean(isLoadingMoreByColumn?.[column.id])}
+                onEndReached={onEndReached}
+              >
                 {(item) => {
                   const company = item as CompanyKanbanItem;
                   const isPending = Array.from(pendingOperations.keys()).some(opId =>
