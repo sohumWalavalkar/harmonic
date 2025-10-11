@@ -10,7 +10,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <ToastProvider>
         <App />
-        <Toaster position="top-right" />
+        <Toaster position="bottom-left" />
       </ToastProvider>
     </BrowserRouter>
   </React.StrictMode>,
