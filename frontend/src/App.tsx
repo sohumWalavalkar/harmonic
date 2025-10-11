@@ -36,6 +36,17 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Undo functionality
+  interface UndoEntry {
+    id: string;
+    companies: CompanyKanbanItem[];
+    selectedCompanies: Set<number>;
+    operation: 'move' | 'bulk-move';
+    description: string;
+    timestamp: Date;
+  }
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
+
   // Load all data on mount
   useEffect(() => {
     const loadAllData = async () => {
@@ -95,8 +106,25 @@ function App() {
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
 
-    // Store original state for rollback
+    // Store original state for rollback and undo
     const originalData = [...companies];
+    const originalSelection = new Set(selectedCompanies);
+
+    // Push to undo stack before making changes
+    const company = companies.find(c => c.id === companyId);
+    const fromCollection = collections.find(c => c.id === company?.column);
+    const toCollection = collections.find(c => c.id === newCollectionId);
+
+    if (company && fromCollection && toCollection) {
+      setUndoStack(prev => [...prev, {
+        id: `undo-${Date.now()}`,
+        companies: originalData,
+        selectedCompanies: originalSelection,
+        operation: 'move',
+        description: `Moved "${company.company_name}" from "${fromCollection.collection_name}" to "${toCollection.collection_name}"`,
+        timestamp: new Date()
+      }]);
+    }
 
     // Optimistic UI update
     setCompanies(prev => {
@@ -130,7 +158,7 @@ function App() {
         return newMap;
       });
     }
-  }, [companies]);
+  }, [companies, collections, selectedCompanies]);
 
   // Handler for moving multiple selected companies
   const handleMoveSelectedCompanies = useCallback(async (targetCollectionId: string) => {
@@ -140,9 +168,26 @@ function App() {
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
 
-    // Store original state for rollback
+    // Store original state for rollback and undo
     const originalData = [...companies];
     const originalSelection = new Set(selectedCompanies);
+
+    // Push to undo stack before making changes
+    const selectedCompanyNames = companies
+      .filter(c => selectedCompanies.has(parseInt(c.id)))
+      .map(c => c.company_name);
+    const toCollection = collections.find(c => c.id === targetCollectionId);
+
+    if (toCollection && selectedCompanyNames.length > 0) {
+      setUndoStack(prev => [...prev, {
+        id: `undo-${Date.now()}`,
+        companies: originalData,
+        selectedCompanies: originalSelection,
+        operation: 'bulk-move',
+        description: `Moved ${selectedCompanyNames.length} companies to "${toCollection.collection_name}": ${selectedCompanyNames.join(', ')}`,
+        timestamp: new Date()
+      }]);
+    }
 
     // Optimistic UI update
     setCompanies(prev =>
@@ -175,7 +220,27 @@ function App() {
         return newMap;
       });
     }
-  }, [companies, selectedCompanies]);
+  }, [companies, selectedCompanies, collections]);
+
+  // Undo function
+  const handleUndo = useCallback(async () => {
+    if (undoStack.length === 0) return;
+
+    const lastOperation = undoStack[undoStack.length - 1];
+
+    // Restore state
+    setCompanies(lastOperation.companies);
+    setSelectedCompanies(lastOperation.selectedCompanies);
+
+    // Remove from undo stack
+    setUndoStack(prev => prev.slice(0, -1));
+
+    // Show success message
+    setError(null);
+
+    // TODO: Optionally sync with backend to maintain consistency
+    console.log(`Undid: ${lastOperation.description}`);
+  }, [undoStack]);
 
   // Handler for company selection
   const handleCompanySelect = useCallback((companyId: string, checked: boolean) => {
@@ -247,7 +312,21 @@ function App() {
           <SidebarInset>
             <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
               <SidebarTrigger className="-ml-1" />
-              <div className="ml-auto">
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  onClick={handleUndo}
+                  disabled={undoStack.length === 0}
+                  className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                  </svg>
+                  {undoStack.length > 0 && (
+                    <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs">
+                      {undoStack.length}
+                    </span>
+                  )}
+                </button>
                 <ThemeToggle />
               </div>
             </header>
