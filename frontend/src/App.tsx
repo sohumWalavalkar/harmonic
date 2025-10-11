@@ -105,7 +105,7 @@ function App() {
 
         for (const collection of collectionsResponse) {
           try {
-            const response = await getCollectionsById(collection.id, 0, 100);
+            const response = await getCollectionsById(collection.id, 0, 25);
 
             const kanbanItems: CompanyKanbanItem[] = response.companies.map(company => ({
               ...company,
