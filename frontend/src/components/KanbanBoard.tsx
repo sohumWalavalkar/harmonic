@@ -1,4 +1,4 @@
-import { useCallback, useState, useMemo } from "react";
+import { useCallback, useState, useMemo, useEffect } from "react";
 import {
   KanbanBoard,
   KanbanCard,
@@ -13,7 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
@@ -115,6 +114,57 @@ const KanbanBoardComponent = ({
     types: new Set<string>(),
     industries: new Set<string>(),
   });
+  const [lastIndexes, setLastIndexes] = useState({ status: -1, engagement: -1, type: -1, industry: -1 });
+  const [isShiftPressed, setIsShiftPressed] = useState(false);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => { if (e.key === 'Shift') setIsShiftPressed(true); };
+    const up = (e: KeyboardEvent) => { if (e.key === 'Shift') setIsShiftPressed(false); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, []);
+
+  function toggleOptionWithRange(
+    category: 'status' | 'engagement' | 'type' | 'industry',
+    options: readonly { value: string }[],
+    index: number,
+  ) {
+    setFilters((prev) => {
+      const sets: Record<string, Set<string>> = {
+        status: new Set(prev.statuses),
+        engagement: new Set(prev.engagements),
+        type: new Set(prev.types),
+        industry: new Set(prev.industries),
+      };
+
+      const set = sets[category];
+      const clickedValue = options[index].value;
+      const shouldCheck = !set.has(clickedValue);
+
+      if (isShiftPressed && lastIndexes[category] !== -1) {
+        const start = Math.min(lastIndexes[category], index);
+        const end = Math.max(lastIndexes[category], index);
+        for (let i = start; i <= end; i++) {
+          const v = options[i].value;
+          if (shouldCheck) set.add(v); else set.delete(v);
+        }
+      } else {
+        if (shouldCheck) set.add(clickedValue); else set.delete(clickedValue);
+      }
+
+      const updated = {
+        favoritesOnly: prev.favoritesOnly,
+        statuses: category === 'status' ? set : sets.status,
+        engagements: category === 'engagement' ? set : sets.engagement,
+        types: category === 'type' ? set : sets.type,
+        industries: category === 'industry' ? set : sets.industry,
+      };
+      return updated;
+    });
+
+    setLastIndexes((prev) => ({ ...prev, [category]: index }));
+  }
 
   const clearAllFilters = useCallback(() => {
     setFilters({
@@ -348,20 +398,18 @@ const KanbanBoardComponent = ({
                 </span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {STATUS_OPTIONS.map((opt) => (
-                  <DropdownMenuCheckboxItem
+                {STATUS_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
                     key={opt.value}
-                    checked={filters.statuses.has(opt.value)}
-                    onCheckedChange={(v) =>
-                      setFilters((f) => {
-                        const next = new Set(f.statuses);
-                        v === true ? next.add(opt.value) : next.delete(opt.value);
-                        return { ...f, statuses: next };
-                      })
-                    }
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('status', STATUS_OPTIONS, i); }}
                   >
-                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                  </DropdownMenuCheckboxItem>
+                    <Checkbox
+                      checked={filters.statuses.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('status', STATUS_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
                 ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -377,20 +425,18 @@ const KanbanBoardComponent = ({
                 </span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {ENGAGEMENT_OPTIONS.map((opt) => (
-                  <DropdownMenuCheckboxItem
+                {ENGAGEMENT_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
                     key={opt.value}
-                    checked={filters.engagements.has(opt.value)}
-                    onCheckedChange={(v) =>
-                      setFilters((f) => {
-                        const next = new Set(f.engagements);
-                        v === true ? next.add(opt.value) : next.delete(opt.value);
-                        return { ...f, engagements: next };
-                      })
-                    }
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('engagement', ENGAGEMENT_OPTIONS, i); }}
                   >
-                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                  </DropdownMenuCheckboxItem>
+                    <Checkbox
+                      checked={filters.engagements.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('engagement', ENGAGEMENT_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
                 ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -406,20 +452,18 @@ const KanbanBoardComponent = ({
                 </span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {COMPANY_TYPE_OPTIONS.map((opt) => (
-                  <DropdownMenuCheckboxItem
+                {COMPANY_TYPE_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
                     key={opt.value}
-                    checked={filters.types.has(opt.value)}
-                    onCheckedChange={(v) =>
-                      setFilters((f) => {
-                        const next = new Set(f.types);
-                        v === true ? next.add(opt.value) : next.delete(opt.value);
-                        return { ...f, types: next };
-                      })
-                    }
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('type', COMPANY_TYPE_OPTIONS, i); }}
                   >
-                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                  </DropdownMenuCheckboxItem>
+                    <Checkbox
+                      checked={filters.types.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('type', COMPANY_TYPE_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
                 ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -435,20 +479,18 @@ const KanbanBoardComponent = ({
                 </span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {INDUSTRY_OPTIONS.map((opt) => (
-                  <DropdownMenuCheckboxItem
+                {INDUSTRY_OPTIONS.map((opt, i) => (
+                  <DropdownMenuItem
                     key={opt.value}
-                    checked={filters.industries.has(opt.value)}
-                    onCheckedChange={(v) =>
-                      setFilters((f) => {
-                        const next = new Set(f.industries);
-                        v === true ? next.add(opt.value) : next.delete(opt.value);
-                        return { ...f, industries: next };
-                      })
-                    }
+                    onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('industry', INDUSTRY_OPTIONS, i); }}
                   >
-                    <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
-                  </DropdownMenuCheckboxItem>
+                    <Checkbox
+                      checked={filters.industries.has(opt.value)}
+                      onCheckedChange={() => toggleOptionWithRange('industry', INDUSTRY_OPTIONS, i)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span className={`ml-2 mr-2 h-2 w-2 rounded-full ${opt.dot}`} /> {opt.label}
+                  </DropdownMenuItem>
                 ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
