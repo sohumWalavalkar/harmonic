@@ -28,9 +28,28 @@ const STATUS_OPTIONS = [
 ] as const;
 type StatusValue = typeof STATUS_OPTIONS[number]["value"];
 const getStatusMeta = (status: string | null | undefined) => STATUS_OPTIONS.find(o => o.value === status);
-const ENGAGEMENT_OPTIONS = ["hot-lead", "warm-lead", "cold-lead", "follow-up"] as const;
-const COMPANY_TYPE_OPTIONS = ["startup", "enterprise", "sme", "nonprofit"] as const;
-const INDUSTRY_OPTIONS = ["tech", "finance", "healthcare", "retail", "manufacturing"] as const;
+const ENGAGEMENT_OPTIONS = [
+  { value: "hot-lead", label: "Hot Lead", color: "bg-red-100 text-red-800", dot: "bg-red-500" },
+  { value: "warm-lead", label: "Warm Lead", color: "bg-orange-100 text-orange-800", dot: "bg-orange-500" },
+  { value: "cold-lead", label: "Cold Lead", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500" },
+  { value: "follow-up", label: "Follow Up", color: "bg-yellow-100 text-yellow-800", dot: "bg-yellow-500" },
+] as const;
+const COMPANY_TYPE_OPTIONS = [
+  { value: "startup", label: "Startup", color: "bg-green-100 text-green-800", dot: "bg-green-500" },
+  { value: "enterprise", label: "Enterprise", color: "bg-blue-100 text-blue-800", dot: "bg-blue-500" },
+  { value: "sme", label: "SME", color: "bg-purple-100 text-purple-800", dot: "bg-purple-500" },
+  { value: "nonprofit", label: "Nonprofit", color: "bg-pink-100 text-pink-800", dot: "bg-pink-500" },
+] as const;
+const INDUSTRY_OPTIONS = [
+  { value: "tech", label: "Tech", color: "bg-indigo-100 text-indigo-800", dot: "bg-indigo-500" },
+  { value: "finance", label: "Finance", color: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
+  { value: "healthcare", label: "Healthcare", color: "bg-teal-100 text-teal-800", dot: "bg-teal-500" },
+  { value: "retail", label: "Retail", color: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
+  { value: "manufacturing", label: "Manufacturing", color: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
+] as const;
+const getEngagementMeta = (v: string | null | undefined) => ENGAGEMENT_OPTIONS.find(o => o.value === v);
+const getTypeMeta = (v: string | null | undefined) => COMPANY_TYPE_OPTIONS.find(o => o.value === v);
+const getIndustryMeta = (v: string | null | undefined) => INDUSTRY_OPTIONS.find(o => o.value === v);
 
 // Extended company interface for kanban compatibility
 interface CompanyKanbanItem {
@@ -364,15 +383,15 @@ const KanbanBoardComponent = ({
                              {getStatusMeta(labels.status)?.label || labels.status}
                            </Badge>
                          )}
-                        {labels.engagement && (
-                          <Badge className="text-xxs px-2 py-0.5 bg-purple-100 text-purple-800">{labels.engagement}</Badge>
-                        )}
-                        {labels.company_type && (
-                          <Badge className="text-xxs px-2 py-0.5 bg-green-100 text-green-800">{labels.company_type}</Badge>
-                        )}
-                        {labels.industry && (
-                          <Badge className="text-xxs px-2 py-0.5 bg-rose-100 text-rose-800">{labels.industry}</Badge>
-                        )}
+                         {labels.engagement && (
+                           <Badge className={`text-xxs px-2 py-0.5 ${getEngagementMeta(labels.engagement)?.color || 'bg-gray-100 text-gray-800'}`}>{getEngagementMeta(labels.engagement)?.label || labels.engagement}</Badge>
+                         )}
+                         {labels.company_type && (
+                           <Badge className={`text-xxs px-2 py-0.5 ${getTypeMeta(labels.company_type)?.color || 'bg-gray-100 text-gray-800'}`}>{getTypeMeta(labels.company_type)?.label || labels.company_type}</Badge>
+                         )}
+                         {labels.industry && (
+                           <Badge className={`text-xxs px-2 py-0.5 ${getIndustryMeta(labels.industry)?.color || 'bg-gray-100 text-gray-800'}`}>{getIndustryMeta(labels.industry)?.label || labels.industry}</Badge>
+                         )}
                       </div>
                        {/* Inline label editor */}
                        <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -400,33 +419,75 @@ const KanbanBoardComponent = ({
                              ))}
                            </DropdownMenuContent>
                          </DropdownMenu>
-                        <select
-                          className="border rounded-md px-2 py-1 text-xs"
-                          value={labels.engagement ?? ""}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => onSetLabels(company.id, { engagement: (e.target.value || null) })}
-                        >
-                          <option value="">engagement</option>
-                          {ENGAGEMENT_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                        </select>
-                        <select
-                          className="border rounded-md px-2 py-1 text-xs"
-                          value={labels.company_type ?? ""}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => onSetLabels(company.id, { company_type: (e.target.value || null) })}
-                        >
-                          <option value="">type</option>
-                          {COMPANY_TYPE_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                        </select>
-                        <select
-                          className="border rounded-md px-2 py-1 text-xs"
-                          value={labels.industry ?? ""}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => onSetLabels(company.id, { industry: (e.target.value || null) })}
-                        >
-                          <option value="">industry</option>
-                          {INDUSTRY_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                        </select>
+                         <DropdownMenu>
+                           <DropdownMenuTrigger asChild>
+                             <button
+                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
+                               onClick={(e) => e.stopPropagation()}
+                             >
+                               <span className={`h-2 w-2 rounded-full ${getEngagementMeta(labels.engagement)?.dot || 'bg-gray-400'}`} />
+                               {getEngagementMeta(labels.engagement)?.label || 'Engagement'}
+                             </button>
+                           </DropdownMenuTrigger>
+                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { engagement: null })}>
+                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                               Clear
+                             </DropdownMenuItem>
+                             {ENGAGEMENT_OPTIONS.map(opt => (
+                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { engagement: opt.value })}>
+                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                 {opt.label}
+                               </DropdownMenuItem>
+                             ))}
+                           </DropdownMenuContent>
+                         </DropdownMenu>
+                         <DropdownMenu>
+                           <DropdownMenuTrigger asChild>
+                             <button
+                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
+                               onClick={(e) => e.stopPropagation()}
+                             >
+                               <span className={`h-2 w-2 rounded-full ${getTypeMeta(labels.company_type)?.dot || 'bg-gray-400'}`} />
+                               {getTypeMeta(labels.company_type)?.label || 'Type'}
+                             </button>
+                           </DropdownMenuTrigger>
+                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { company_type: null })}>
+                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                               Clear
+                             </DropdownMenuItem>
+                             {COMPANY_TYPE_OPTIONS.map(opt => (
+                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { company_type: opt.value })}>
+                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                 {opt.label}
+                               </DropdownMenuItem>
+                             ))}
+                           </DropdownMenuContent>
+                         </DropdownMenu>
+                         <DropdownMenu>
+                           <DropdownMenuTrigger asChild>
+                             <button
+                               className="h-7 rounded-md border px-2 text-xs inline-flex items-center gap-2 hover:bg-accent transition-colors"
+                               onClick={(e) => e.stopPropagation()}
+                             >
+                               <span className={`h-2 w-2 rounded-full ${getIndustryMeta(labels.industry)?.dot || 'bg-gray-400'}`} />
+                               {getIndustryMeta(labels.industry)?.label || 'Industry'}
+                             </button>
+                           </DropdownMenuTrigger>
+                           <DropdownMenuContent align="start" sideOffset={4} onClick={(e) => e.stopPropagation()}>
+                             <DropdownMenuItem onSelect={() => onSetLabels(company.id, { industry: null })}>
+                               <span className="mr-2 h-2 w-2 rounded-full bg-gray-300" />
+                               Clear
+                             </DropdownMenuItem>
+                             {INDUSTRY_OPTIONS.map(opt => (
+                               <DropdownMenuItem key={opt.value} onSelect={() => onSetLabels(company.id, { industry: opt.value })}>
+                                 <span className={`mr-2 h-2 w-2 rounded-full ${opt.dot}`} />
+                                 {opt.label}
+                               </DropdownMenuItem>
+                             ))}
+                           </DropdownMenuContent>
+                         </DropdownMenu>
                       </div>
                     </KanbanCard>
                   );
