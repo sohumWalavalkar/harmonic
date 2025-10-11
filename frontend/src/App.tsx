@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
 import KanbanBoardComponent from "./components/KanbanBoard";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -31,11 +32,11 @@ function App() {
   // Canonical state - App manages everything
   const [collections, setCollections] = useState<ICollection[]>([]);
   const [companies, setCompanies] = useState<CompanyKanbanItem[]>([]);
-  const [selectedCollectionId, setSelectedCollectionId] = useState<string>();
   const [selectedCompanies, setSelectedCompanies] = useState<Set<number>>(new Set());
   const [pendingOperations, setPendingOperations] = useState<Map<string, boolean>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const location = useLocation();
 
   // Label handlers (DB-backed)
   const handleToggleFavorite = useCallback(async (companyId: string) => {
@@ -95,11 +96,6 @@ function App() {
         const collectionsResponse = await getCollectionsMetadata();
         setCollections(collectionsResponse);
 
-        // Set default selected collection
-        if (collectionsResponse.length > 0) {
-          setSelectedCollectionId(collectionsResponse[0].id);
-        }
-
         // Load companies from all collections
         const allCompanies: CompanyKanbanItem[] = [];
 
@@ -133,12 +129,7 @@ function App() {
     loadAllData();
   }, []);
 
-  // Update URL when selected collection changes
-  useEffect(() => {
-    if (selectedCollectionId) {
-      window.history.pushState({}, "", `?collection=${selectedCollectionId}`);
-    }
-  }, [selectedCollectionId]);
+  // Router handles URL <-> view; no manual sync needed
 
   // Handler for moving companies between collections
   const handleMoveCompany = useCallback(async (companyId: string, newCollectionId: string) => {
@@ -329,18 +320,25 @@ function App() {
             </SidebarHeader>
             <SidebarContent>
               <SidebarGroup>
+                <SidebarGroupLabel>Reports</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton asChild isActive={location.pathname.startsWith('/reports')}>
+                        <Link to="/reports">Reports</Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+              <SidebarGroup>
                 <SidebarGroupLabel>Collections</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {collections?.map((collection) => (
                       <SidebarMenuItem key={collection.id}>
-                        <SidebarMenuButton
-                          isActive={selectedCollectionId === collection.id}
-                          onClick={() => {
-                            setSelectedCollectionId(collection.id);
-                          }}
-                        >
-                          {collection.collection_name}
+                        <SidebarMenuButton asChild isActive={location.pathname === `/kanban/${collection.id}`}>
+                          <Link to={`/kanban/${collection.id}`}>{collection.collection_name}</Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     ))}
@@ -353,39 +351,68 @@ function App() {
             <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
               <SidebarTrigger className="-ml-1" />
               <div className="ml-auto flex items-center gap-2">
-                <button
-                  onClick={handleUndo}
-                  disabled={undoStack.length === 0}
-                  className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                  </svg>
-                  {undoStack.length > 0 && (
-                    <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs">
-                      {undoStack.length}
-                    </span>
-                  )}
-                </button>
+                {/* Undo available on both routes for now */}
+                  <button
+                    onClick={handleUndo}
+                    disabled={undoStack.length === 0}
+                    className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                    </svg>
+                    {undoStack.length > 0 && (
+                      <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs">
+                        {undoStack.length}
+                      </span>
+                    )}
+                  </button>
                 <ThemeToggle />
               </div>
             </header>
             <div className="flex flex-1 flex-col gap-4 p-4">
-              <KanbanBoardComponent
-                collections={collections}
-                companies={companies}
-                selectedCompanies={selectedCompanies}
-                pendingOperations={pendingOperations}
-                error={error}
-                loading={loading}
-                onMoveCompany={handleMoveCompany}
-                onMoveSelectedCompanies={handleMoveSelectedCompanies}
-                onCompanySelect={handleCompanySelect}
-                onSelectAll={handleSelectAll}
-                onClearError={handleClearError}
-                onToggleFavorite={handleToggleFavorite}
-                onSetLabels={handleSetLabels}
-              />
+              <Routes>
+                <Route path="/" element={<Navigate to="/reports" replace />} />
+                <Route
+                  path="/reports"
+                  element={
+                    <KanbanBoardComponent
+                      collections={collections}
+                      companies={companies}
+                      selectedCompanies={selectedCompanies}
+                      pendingOperations={pendingOperations}
+                      error={error}
+                      loading={loading}
+                      onMoveCompany={handleMoveCompany}
+                      onMoveSelectedCompanies={handleMoveSelectedCompanies}
+                      onCompanySelect={handleCompanySelect}
+                      onSelectAll={handleSelectAll}
+                      onClearError={handleClearError}
+                      onToggleFavorite={handleToggleFavorite}
+                      onSetLabels={handleSetLabels}
+                    />
+                  }
+                />
+                <Route
+                  path="/kanban/:collectionId"
+                  element={
+                    <KanbanBoardComponent
+                      collections={collections}
+                      companies={companies}
+                      selectedCompanies={selectedCompanies}
+                      pendingOperations={pendingOperations}
+                      error={error}
+                      loading={loading}
+                      onMoveCompany={handleMoveCompany}
+                      onMoveSelectedCompanies={handleMoveSelectedCompanies}
+                      onCompanySelect={handleCompanySelect}
+                      onSelectAll={handleSelectAll}
+                      onClearError={handleClearError}
+                      onToggleFavorite={handleToggleFavorite}
+                      onSetLabels={handleSetLabels}
+                    />
+                  }
+                />
+              </Routes>
             </div>
           </SidebarInset>
         </div>
