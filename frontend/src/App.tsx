@@ -351,7 +351,15 @@ function App() {
     // Snapshot originals for rollback
     const originalCompanies = [...companies];
     const originalTotals = { ...totalByCollection };
+    const originalSelected = new Set(selectedCompanies);
     const countToMove = (totalByCollection[sourceColumnId] ?? 0);
+
+    // Determine which IDs are being moved for selection cleanup
+    const movedIds = new Set<number>(
+      companies
+        .filter(c => c.column === sourceColumnId)
+        .map(c => parseInt(c.id))
+    );
 
     // Optimistic UI: move visible items and update totals
     setCompanies(prev => prev.map(c => c.column === sourceColumnId ? { ...c, column: targetColumnId } : c));
@@ -360,6 +368,12 @@ function App() {
       [sourceColumnId]: 0,
       [targetColumnId]: (prev[targetColumnId] ?? 0) + countToMove,
     }));
+    // Optimistically unselect moved items from selection
+    setSelectedCompanies(prev => {
+      const next = new Set(prev);
+      movedIds.forEach(id => next.delete(id));
+      return next;
+    });
 
     try {
       await moveAllInCollection(sourceColumnId, targetColumnId);
@@ -373,6 +387,7 @@ function App() {
       console.error('Failed to move all companies in column', e);
       setCompanies(originalCompanies);
       setTotalByCollection(originalTotals);
+      setSelectedCompanies(originalSelected);
       setError('Failed to move all companies in column');
     }
   }, [companies, totalByCollection]);
