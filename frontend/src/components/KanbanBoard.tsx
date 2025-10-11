@@ -314,7 +314,6 @@ const KanbanBoardComponent = ({
                         />
                         <div className="flex-1">
                           <p className="m-0 font-medium text-sm">{company.company_name}</p>
-                          <p className="m-0 text-xs text-muted-foreground">ID: {company.id}</p>
                           {isPending && (
                             <p className="m-0 text-xs text-blue-600">Moving...</p>
                           )}
