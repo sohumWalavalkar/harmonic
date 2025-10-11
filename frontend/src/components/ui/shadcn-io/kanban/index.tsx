@@ -78,17 +78,15 @@ export type KanbanBoardProps = {
 };
 
 export const KanbanBoard = ({ id, children, className }: KanbanBoardProps) => {
-  const { isOver, setNodeRef } = useDroppable({
+  const { setNodeRef } = useDroppable({
     id,
   });
-  const { data } = useContext(KanbanContext) as KanbanContextProps;
-  const isColumnEmpty = data.every((item) => item.column !== id);
+  // No outline on hover/drag; context is not needed here anymore
 
   return (
     <div
       className={cn(
         'flex size-full min-h-40 flex-col overflow-hidden rounded-md bg-transparent text-xs transition-all',
-        isOver && !isColumnEmpty ? 'ring-2 ring-primary' : '',
         className
       )}
       ref={setNodeRef}
