@@ -3,11 +3,15 @@ import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.tsx'
 import './index.css'
+import { ToastProvider, Toaster } from '@/components/ui/toast'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
-      <App />
+      <ToastProvider>
+        <App />
+        <Toaster position="top-right" />
+      </ToastProvider>
     </BrowserRouter>
   </React.StrictMode>,
 )

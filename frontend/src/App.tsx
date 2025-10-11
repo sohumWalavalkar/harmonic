@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
 import KanbanBoardComponent from "./components/KanbanBoard";
+import { useToast } from "@/components/ui/toast";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, moveAllInCollection, ICompany, ICollection } from "./utils/jam-api";
@@ -43,6 +44,7 @@ function App() {
   const [isLoadingMoreByCollection, setIsLoadingMoreByCollection] = useState<Record<string, boolean>>({});
   const [pageByCollection, setPageByCollection] = useState<Record<string, number>>({});
   const location = useLocation();
+  const toast = useToast();
 
   // Label handlers (DB-backed)
   const handleToggleFavorite = useCallback(async (companyId: string) => {
@@ -189,6 +191,9 @@ function App() {
 
   // Handler for moving companies between collections
   const handleMoveCompany = useCallback(async (companyId: string, newCollectionId: string) => {
+    const movingCompany = companies.find(c => c.id === companyId);
+    const toName = collections.find(c => c.id === newCollectionId)?.collection_name ?? newCollectionId;
+    const toastId = toast.loading(`Moving${movingCompany ? ` "${movingCompany.company_name}"` : ''} to ${toName}...`);
     const operationId = `move-${companyId}-${Date.now()}`;
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
@@ -198,17 +203,16 @@ function App() {
     const originalSelection = new Set(selectedCompanies);
 
     // Push to undo stack before making changes
-    const company = companies.find(c => c.id === companyId);
-    const fromCollection = collections.find(c => c.id === company?.column);
+    const fromCollection = collections.find(c => c.id === movingCompany?.column);
     const toCollection = collections.find(c => c.id === newCollectionId);
 
-    if (company && fromCollection && toCollection) {
+    if (movingCompany && fromCollection && toCollection) {
       setUndoStack(prev => [...prev, {
         id: `undo-${Date.now()}`,
         companies: originalData,
         selectedCompanies: originalSelection,
         operation: 'move',
-        description: `Moved "${company.company_name}" from "${fromCollection.collection_name}" to "${toCollection.collection_name}"`,
+        description: `Moved "${movingCompany.company_name}" from "${fromCollection.collection_name}" to "${toCollection.collection_name}"`,
         timestamp: new Date()
       }]);
     }
@@ -225,8 +229,7 @@ function App() {
 
     // Optimistically update totals (header counts)
     const originalTotals = { ...totalByCollection };
-    const movedCompany = companies.find(c => c.id === companyId);
-    const fromColumnId = movedCompany?.column;
+    const fromColumnId = movingCompany?.column;
     if (fromColumnId && fromColumnId !== newCollectionId) {
       setTotalByCollection(prev => ({
         ...prev,
@@ -245,6 +248,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      toast.update(toastId, { status: 'success', description: `Moved${movingCompany ? ` "${movingCompany.company_name}"` : ''} to ${toName}` });
     } catch (error) {
       console.error(`Failed to move company:`, error);
       // Rollback on error
@@ -257,6 +261,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      toast.update(toastId, { status: 'error', description: `Failed to move${movingCompany ? ` "${movingCompany.company_name}"` : ''}` });
     }
   }, [companies, collections, selectedCompanies]);
 
@@ -264,6 +269,8 @@ function App() {
   const handleMoveSelectedCompanies = useCallback(async (targetCollectionId: string) => {
     if (selectedCompanies.size === 0) return;
 
+    const toName = collections.find(c => c.id === targetCollectionId)?.collection_name ?? targetCollectionId;
+    const toastId = toast.loading(`Moving ${selectedCompanies.size} companies to ${toName}...`);
     const operationId = `bulk-move-${Date.now()}`;
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
@@ -327,6 +334,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      toast.update(toastId, { status: 'success', description: `Moved ${selectedCompanies.size} companies to ${toName}` });
     } catch (error) {
       // Rollback on error
       setCompanies(originalData);
@@ -339,6 +347,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      toast.update(toastId, { status: 'error', description: `Failed to move ${selectedCompanies.size} companies` });
     }
   }, [companies, selectedCompanies, collections]);
 
@@ -353,6 +362,10 @@ function App() {
     const originalTotals = { ...totalByCollection };
     const originalSelected = new Set(selectedCompanies);
     const countToMove = (totalByCollection[sourceColumnId] ?? 0);
+
+    const fromName = collections.find(c => c.id === sourceColumnId)?.collection_name ?? sourceColumnId;
+    const toName = collections.find(c => c.id === targetColumnId)?.collection_name ?? targetColumnId;
+    const toastId = toast.loading(`Moving all (${countToMove}) from ${fromName} to ${toName}...`);
 
     // Determine which IDs are being moved for selection cleanup
     const movedIds = new Set<number>(
@@ -383,12 +396,14 @@ function App() {
         next.delete(sourceColumnId);
         return next;
       });
+      toast.update(toastId, { status: 'success', description: `Moved ${countToMove} companies to ${toName}` });
     } catch (e) {
       console.error('Failed to move all companies in column', e);
       setCompanies(originalCompanies);
       setTotalByCollection(originalTotals);
       setSelectedCompanies(originalSelected);
       setError('Failed to move all companies in column');
+      toast.update(toastId, { status: 'error', description: `Failed to move all from ${fromName}` });
     }
   }, [companies, totalByCollection]);
 
