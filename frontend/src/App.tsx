@@ -45,6 +45,19 @@ function App() {
   const [pageByCollection, setPageByCollection] = useState<Record<string, number>>({});
   const location = useLocation();
   const toast = useToast();
+  const [globalToastId, setGlobalToastId] = useState<string | null>(null);
+
+  // Show a single global saving toast when any operation is pending
+  useEffect(() => {
+    const hasPending = pendingOperations.size > 0;
+    if (hasPending && !globalToastId) {
+      const id = toast.loading('Saving...', { id: 'global-saving' });
+      setGlobalToastId(id);
+    } else if (!hasPending && globalToastId) {
+      toast.dismiss(globalToastId);
+      setGlobalToastId(null);
+    }
+  }, [pendingOperations, globalToastId, toast]);
 
   // Label handlers (DB-backed)
   const handleToggleFavorite = useCallback(async (companyId: string) => {
@@ -192,8 +205,6 @@ function App() {
   // Handler for moving companies between collections
   const handleMoveCompany = useCallback(async (companyId: string, newCollectionId: string) => {
     const movingCompany = companies.find(c => c.id === companyId);
-    const toName = collections.find(c => c.id === newCollectionId)?.collection_name ?? newCollectionId;
-    const toastId = toast.loading(`Moving${movingCompany ? ` "${movingCompany.company_name}"` : ''} to ${toName}...`);
     const operationId = `move-${companyId}-${Date.now()}`;
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
@@ -248,7 +259,6 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
-      toast.update(toastId, { status: 'success', description: `Moved${movingCompany ? ` "${movingCompany.company_name}"` : ''} to ${toName}` });
     } catch (error) {
       console.error(`Failed to move company:`, error);
       // Rollback on error
@@ -261,7 +271,6 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
-      toast.update(toastId, { status: 'error', description: `Failed to move${movingCompany ? ` "${movingCompany.company_name}"` : ''}` });
     }
   }, [companies, collections, selectedCompanies]);
 
@@ -269,8 +278,7 @@ function App() {
   const handleMoveSelectedCompanies = useCallback(async (targetCollectionId: string) => {
     if (selectedCompanies.size === 0) return;
 
-    const toName = collections.find(c => c.id === targetCollectionId)?.collection_name ?? targetCollectionId;
-    const toastId = toast.loading(`Moving ${selectedCompanies.size} companies to ${toName}...`);
+    // compute name if needed in future: const toName = collections.find(c => c.id === targetCollectionId)?.collection_name ?? targetCollectionId;
     const operationId = `bulk-move-${Date.now()}`;
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
@@ -334,7 +342,6 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
-      toast.update(toastId, { status: 'success', description: `Moved ${selectedCompanies.size} companies to ${toName}` });
     } catch (error) {
       // Rollback on error
       setCompanies(originalData);
@@ -347,7 +354,6 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
-      toast.update(toastId, { status: 'error', description: `Failed to move ${selectedCompanies.size} companies` });
     }
   }, [companies, selectedCompanies, collections]);
 
@@ -357,15 +363,17 @@ function App() {
 
     setError(null);
 
+    // Track pending op for global saving toast
+    const operationId = `move-all-${sourceColumnId}-${targetColumnId}-${Date.now()}`;
+    setPendingOperations(prev => new Map(prev).set(operationId, true));
+
     // Snapshot originals for rollback
     const originalCompanies = [...companies];
     const originalTotals = { ...totalByCollection };
     const originalSelected = new Set(selectedCompanies);
     const countToMove = (totalByCollection[sourceColumnId] ?? 0);
 
-    const fromName = collections.find(c => c.id === sourceColumnId)?.collection_name ?? sourceColumnId;
-    const toName = collections.find(c => c.id === targetColumnId)?.collection_name ?? targetColumnId;
-    const toastId = toast.loading(`Moving all (${countToMove}) from ${fromName} to ${toName}...`);
+    // compute names if needed in future
 
     // Determine which IDs are being moved for selection cleanup
     const movedIds = new Set<number>(
@@ -396,14 +404,22 @@ function App() {
         next.delete(sourceColumnId);
         return next;
       });
-      toast.update(toastId, { status: 'success', description: `Moved ${countToMove} companies to ${toName}` });
+      setPendingOperations(prev => {
+        const next = new Map(prev);
+        next.delete(operationId);
+        return next;
+      });
     } catch (e) {
       console.error('Failed to move all companies in column', e);
       setCompanies(originalCompanies);
       setTotalByCollection(originalTotals);
       setSelectedCompanies(originalSelected);
       setError('Failed to move all companies in column');
-      toast.update(toastId, { status: 'error', description: `Failed to move all from ${fromName}` });
+      setPendingOperations(prev => {
+        const next = new Map(prev);
+        next.delete(operationId);
+        return next;
+      });
     }
   }, [companies, totalByCollection]);
 
