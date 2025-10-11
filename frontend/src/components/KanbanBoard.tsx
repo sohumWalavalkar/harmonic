@@ -1,4 +1,4 @@
-import { useCallback, useState, useMemo, useEffect } from "react";
+import { useCallback, useState, useMemo, useEffect, useRef } from "react";
 import {
   KanbanBoard,
   KanbanCard,
@@ -107,6 +107,7 @@ const KanbanBoardComponent = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [filters, setFilters] = useState({
     favoritesOnly: false,
     statuses: new Set<string>(),
@@ -124,6 +125,79 @@ const KanbanBoardComponent = ({
     window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, []);
+
+  // Global, general keybinds (search, toggle menu, favorites, clear filters)
+  useEffect(() => {
+    function isTypingIntoField(target: EventTarget | null) {
+      const el = target as HTMLElement | null;
+      if (!el) return false;
+      return Boolean(el.closest('input, textarea, [contenteditable="true"]'));
+    }
+
+    const handler = (e: KeyboardEvent) => {
+      // Don't hijack plain typing inside fields
+      if (isTypingIntoField(e.target) && !(e.metaKey || e.ctrlKey)) return;
+
+      // Focus search: '/' or Cmd/Ctrl+F
+      if ((e.key === '/' && !(e.metaKey || e.ctrlKey)) || (e.key.toLowerCase() === 'f' && (e.metaKey || e.ctrlKey))) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        // Put caret at end
+        const input = searchInputRef.current as HTMLInputElement | null;
+        if (input) {
+          const len = input.value.length;
+          input.setSelectionRange(len, len);
+        }
+        setShowSuggestions(searchQuery.trim().length > 0);
+        return;
+      }
+
+      // Toggle filter menu: Cmd/Ctrl+K
+      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setFiltersOpen(prev => !prev);
+        return;
+      }
+
+      // Quick toggle favorites filter: Cmd/Ctrl+Shift+F
+      if (e.key.toLowerCase() === 'f' && (e.metaKey || e.ctrlKey) && e.shiftKey) {
+        e.preventDefault();
+        setFilters(prev => ({ ...prev, favoritesOnly: !prev.favoritesOnly }));
+        return;
+      }
+
+      // Clear all filters: Cmd/Ctrl+Shift+X
+      if (e.key.toLowerCase() === 'x' && (e.metaKey || e.ctrlKey) && e.shiftKey) {
+        e.preventDefault();
+        setFilters({
+          favoritesOnly: false,
+          statuses: new Set<string>(),
+          engagements: new Set<string>(),
+          types: new Set<string>(),
+          industries: new Set<string>(),
+        });
+        return;
+      }
+
+      // Escape: close filter menu or clear search
+      if (e.key === 'Escape') {
+        if (filtersOpen) {
+          setFiltersOpen(false);
+          e.preventDefault();
+          return;
+        }
+        if (searchQuery) {
+          setSearchQuery("");
+          setShowSuggestions(false);
+          e.preventDefault();
+          return;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [filtersOpen, searchQuery]);
 
   function toggleOptionWithRange(
     category: 'status' | 'engagement' | 'type' | 'industry',
@@ -164,6 +238,57 @@ const KanbanBoardComponent = ({
     });
 
     setLastIndexes((prev) => ({ ...prev, [category]: index }));
+  }
+
+  function selectAllIn(
+    category: 'status' | 'engagement' | 'type' | 'industry',
+    options: readonly { value: string }[],
+  ) {
+    setFilters((prev) => {
+      const all = new Set(options.map((o) => o.value));
+      return {
+        ...prev,
+        statuses: category === 'status' ? all : prev.statuses,
+        engagements: category === 'engagement' ? all : prev.engagements,
+        types: category === 'type' ? all : prev.types,
+        industries: category === 'industry' ? all : prev.industries,
+      };
+    });
+  }
+
+  function clearAllIn(category: 'status' | 'engagement' | 'type' | 'industry') {
+    setFilters((prev) => ({
+      ...prev,
+      statuses: category === 'status' ? new Set<string>() : prev.statuses,
+      engagements: category === 'engagement' ? new Set<string>() : prev.engagements,
+      types: category === 'type' ? new Set<string>() : prev.types,
+      industries: category === 'industry' ? new Set<string>() : prev.industries,
+    }));
+  }
+
+  function invertSelectionIn(
+    category: 'status' | 'engagement' | 'type' | 'industry',
+    options: readonly { value: string }[],
+  ) {
+    setFilters((prev) => {
+      const current: Set<string> =
+        category === 'status' ? prev.statuses :
+        category === 'engagement' ? prev.engagements :
+        category === 'type' ? prev.types : prev.industries;
+
+      const inverted = new Set<string>();
+      for (const o of options) {
+        if (!current.has(o.value)) inverted.add(o.value);
+      }
+
+      return {
+        ...prev,
+        statuses: category === 'status' ? inverted : prev.statuses,
+        engagements: category === 'engagement' ? inverted : prev.engagements,
+        types: category === 'type' ? inverted : prev.types,
+        industries: category === 'industry' ? inverted : prev.industries,
+      };
+    });
   }
 
   const clearAllFilters = useCallback(() => {
@@ -397,11 +522,38 @@ const KanbanBoardComponent = ({
                   <span>Status</span>
                 </span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('status', STATUS_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('status');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('status');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    // Alt or Cmd/Ctrl+I to invert
+                    e.preventDefault();
+                    invertSelectionIn('status', STATUS_OPTIONS);
+                  }
+                }}
+              >
                 {STATUS_OPTIONS.map((opt, i) => (
                   <DropdownMenuItem
                     key={opt.value}
                     onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('status', STATUS_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(STATUS_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('status', STATUS_OPTIONS, nextIndex);
+                      }
+                    }}
                   >
                     <Checkbox
                       checked={filters.statuses.has(opt.value)}
@@ -424,11 +576,37 @@ const KanbanBoardComponent = ({
                   <span>Engagement</span>
                 </span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('engagement', ENGAGEMENT_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('engagement');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('engagement');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    e.preventDefault();
+                    invertSelectionIn('engagement', ENGAGEMENT_OPTIONS);
+                  }
+                }}
+              >
                 {ENGAGEMENT_OPTIONS.map((opt, i) => (
                   <DropdownMenuItem
                     key={opt.value}
                     onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('engagement', ENGAGEMENT_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(ENGAGEMENT_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('engagement', ENGAGEMENT_OPTIONS, nextIndex);
+                      }
+                    }}
                   >
                     <Checkbox
                       checked={filters.engagements.has(opt.value)}
@@ -451,11 +629,37 @@ const KanbanBoardComponent = ({
                   <span>Type</span>
                 </span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('type', COMPANY_TYPE_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('type');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('type');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    e.preventDefault();
+                    invertSelectionIn('type', COMPANY_TYPE_OPTIONS);
+                  }
+                }}
+              >
                 {COMPANY_TYPE_OPTIONS.map((opt, i) => (
                   <DropdownMenuItem
                     key={opt.value}
                     onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('type', COMPANY_TYPE_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(COMPANY_TYPE_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('type', COMPANY_TYPE_OPTIONS, nextIndex);
+                      }
+                    }}
                   >
                     <Checkbox
                       checked={filters.types.has(opt.value)}
@@ -478,11 +682,37 @@ const KanbanBoardComponent = ({
                   <span>Industry</span>
                 </span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
+              <DropdownMenuSubContent
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    selectAllIn('industry', INDUSTRY_OPTIONS);
+                  }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === 'Backspace' || e.key === 'Delete')) {
+                    e.preventDefault();
+                    clearAllIn('industry');
+                  }
+                  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                    e.preventDefault();
+                    clearAllIn('industry');
+                  }
+                  if ((e.altKey || e.key.toLowerCase() === 'i' && (e.metaKey || e.ctrlKey))) {
+                    e.preventDefault();
+                    invertSelectionIn('industry', INDUSTRY_OPTIONS);
+                  }
+                }}
+              >
                 {INDUSTRY_OPTIONS.map((opt, i) => (
                   <DropdownMenuItem
                     key={opt.value}
                     onSelect={(e) => { e.preventDefault(); toggleOptionWithRange('industry', INDUSTRY_OPTIONS, i); }}
+                    onKeyDown={(e) => {
+                      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        const delta = e.key === 'ArrowDown' ? 1 : -1;
+                        const nextIndex = Math.max(0, Math.min(INDUSTRY_OPTIONS.length - 1, i + delta));
+                        toggleOptionWithRange('industry', INDUSTRY_OPTIONS, nextIndex);
+                      }
+                    }}
                   >
                     <Checkbox
                       checked={filters.industries.has(opt.value)}
@@ -525,6 +755,7 @@ const KanbanBoardComponent = ({
             onKeyDown={handleKeyDown}
             onFocus={() => setShowSuggestions(searchQuery.trim().length > 0)}
             onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+            ref={searchInputRef}
           />
         </div>
       </div>
