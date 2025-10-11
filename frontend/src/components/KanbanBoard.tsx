@@ -275,6 +275,7 @@ const KanbanBoardComponent = ({
       <KanbanProvider
         columns={columns}
         data={filteredCompanies}
+        selectedItems={new Set(Array.from(selectedCompanies).map(id => id.toString()))}
         onDragEnd={handleDragEnd}
         onDragOver={() => {
           // Prevent the default drag over behavior that mutates data

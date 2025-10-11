@@ -55,12 +55,14 @@ type KanbanContextProps<
   columns: C[];
   data: T[];
   activeCardId: string | null;
+  selectedItems?: Set<string>;
 };
 
 const KanbanContext = createContext<KanbanContextProps>({
   columns: [],
   data: [],
   activeCardId: null,
+  selectedItems: new Set(),
 });
 
 export type KanbanBoardProps = {
@@ -109,12 +111,16 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
   } = useSortable({
     id,
   });
-  const { activeCardId } = useContext(KanbanContext) as KanbanContextProps;
+  const { activeCardId, selectedItems = new Set() } = useContext(KanbanContext) as KanbanContextProps;
 
   const style = {
     transition,
     transform: CSS.Transform.toString(transform),
   };
+
+  const isSelected = selectedItems.has(id);
+  const isActiveCard = activeCardId === id;
+  const selectedCount = selectedItems.size;
 
   return (
     <>
@@ -123,23 +129,37 @@ export const KanbanCard = <T extends KanbanItemProps = KanbanItemProps>({
           className={cn(
             'cursor-grab gap-4 rounded-md p-3 shadow-sm bg-secondary border',
             isDragging && 'pointer-events-none cursor-grabbing opacity-30',
+            // Hide the card completely when it's the active card in a multi-select drag
+            isDragging && isActiveCard && selectedCount > 1 && 'opacity-0',
+            isSelected && !isDragging && 'ring-2 ring-primary/50',
             className
           )}
         >
           {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
         </Card>
       </div>
-      {activeCardId === id && (
+      {isActiveCard && (
         <t.In>
-          <Card
-            className={cn(
-              'cursor-grab gap-4 rounded-md p-3 shadow-sm ring-2 ring-primary bg-secondary border',
-              isDragging && 'cursor-grabbing',
-              className
-            )}
-          >
-            {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
-          </Card>
+          {/* Multi-select drag overlay */}
+          {selectedCount > 1 ? (
+            <Card className="cursor-grabbing gap-3 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border">
+              <div className="flex items-center gap-2">
+                <div className="bg-primary text-primary-foreground rounded-full px-2 py-1 text-xs font-bold">
+                  {selectedCount}
+                </div>
+                <span className="text-sm font-medium">Moving items</span>
+              </div>
+            </Card>
+          ) : (
+            <Card
+              className={cn(
+                'cursor-grabbing gap-4 rounded-md p-3 shadow-lg ring-2 ring-primary bg-secondary border',
+                className
+              )}
+            >
+              {children ?? <p className="m-0 font-medium text-sm">{name}</p>}
+            </Card>
+          )}
         </t.In>
       )}
     </>
@@ -190,6 +210,7 @@ export type KanbanProviderProps<
   className?: string;
   columns: C[];
   data: T[];
+  selectedItems?: Set<string>;
   onDataChange?: (data: T[]) => void;
   onDragStart?: (event: DragStartEvent) => void;
   onDragEnd?: (event: DragEndEvent) => void;
@@ -207,6 +228,7 @@ export const KanbanProvider = <
   className,
   columns,
   data,
+  selectedItems = new Set(),
   onDataChange,
   ...props
 }: KanbanProviderProps<T, C>) => {
@@ -317,7 +339,7 @@ export const KanbanProvider = <
   };
 
   return (
-    <KanbanContext.Provider value={{ columns, data, activeCardId }}>
+    <KanbanContext.Provider value={{ columns, data, activeCardId, selectedItems }}>
       <DndContext
         accessibility={{ announcements }}
         collisionDetection={closestCenter}
