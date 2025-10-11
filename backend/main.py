@@ -149,8 +149,17 @@ $$ LANGUAGE plpgsql;
 
     db.execute(
         text("""
-CREATE TRIGGER throttle_updates_trigger
+CREATE TRIGGER throttle_inserts_trigger
 BEFORE INSERT ON companies
+FOR EACH ROW
+EXECUTE FUNCTION throttle_updates();
+    """)
+    )
+
+    db.execute(
+        text("""
+CREATE TRIGGER throttle_updates_trigger
+BEFORE UPDATE ON companies
 FOR EACH ROW
 EXECUTE FUNCTION throttle_updates();
     """)
