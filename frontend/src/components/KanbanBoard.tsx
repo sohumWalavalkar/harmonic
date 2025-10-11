@@ -95,6 +95,11 @@ interface KanbanBoardComponentProps {
   // Treat select-all as multi-select drag across entire column
   selectAllColumns?: Set<string>;
   onMoveAllFromColumn?: (sourceColumnId: string, targetColumnId: string) => Promise<void>;
+  // Controlled search (when provided, component delegates search state to parent)
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  // If true, skip client-side text filtering (server already filtered results)
+  serverSearchMode?: boolean;
 }
 
 const KanbanBoardComponent = ({
@@ -117,8 +122,13 @@ const KanbanBoardComponent = ({
   onPageChange,
   selectAllColumns,
   onMoveAllFromColumn,
+  searchQuery: controlledSearchQuery,
+  onSearchChange,
+  serverSearchMode: controlledServerSearchMode,
 }: KanbanBoardComponentProps) => {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [localSearchQuery, setLocalSearchQuery] = useState("");
+  const searchQuery = typeof controlledSearchQuery === 'string' ? controlledSearchQuery : localSearchQuery;
+  const serverSearchMode = controlledServerSearchMode === true;
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -208,7 +218,11 @@ const KanbanBoardComponent = ({
           return;
         }
         if (searchQuery) {
-          setSearchQuery("");
+          if (onSearchChange) {
+            onSearchChange("");
+          } else {
+            setLocalSearchQuery("");
+          }
           setShowSuggestions(false);
           e.preventDefault();
           return;
@@ -369,9 +383,11 @@ const KanbanBoardComponent = ({
 
   // Filter companies based on search query
   const filteredCompanies = useMemo(() => {
-    const textFiltered = !searchQuery.trim()
+    const textFiltered = serverSearchMode
       ? companies
-      : companies.filter(company => fuzzySearch(searchQuery, company.company_name));
+      : (!searchQuery.trim()
+        ? companies
+        : companies.filter(company => fuzzySearch(searchQuery, company.company_name)));
 
     const hasAnyFilter =
       filters.favoritesOnly ||
@@ -407,7 +423,12 @@ const KanbanBoardComponent = ({
       case 'Tab':
         e.preventDefault();
         if (suggestions.length > 0) {
-          setSearchQuery(suggestions[0]);
+          const next = suggestions[0];
+          if (onSearchChange) {
+            onSearchChange(next);
+          } else {
+            setLocalSearchQuery(next);
+          }
           setShowSuggestions(false);
         }
         break;
@@ -420,9 +441,13 @@ const KanbanBoardComponent = ({
   // Handle input change
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
-    setSearchQuery(value);
+    if (onSearchChange) {
+      onSearchChange(value);
+    } else {
+      setLocalSearchQuery(value);
+    }
     setShowSuggestions(value.trim().length > 0);
-  }, []);
+  }, [onSearchChange]);
 
 
   // Handle drag and drop - purely presentational, calls back to App
