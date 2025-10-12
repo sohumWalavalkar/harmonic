@@ -4,7 +4,7 @@ import KanbanBoardComponent from "./components/KanbanBoard";
 import { useToast } from "@/components/ui/toast";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
-import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, moveAllInCollection, ICompany, ICollection } from "./utils/jam-api";
+import { getCollectionsMetadata, getCollectionsById, startBulkMoveJob, startMoveAllJob, getJobStatus, ICompany, ICollection } from "./utils/jam-api";
 import { updateCompanyLabels } from "./utils/jam-api";
 import {
   Sidebar,
@@ -294,8 +294,20 @@ function App() {
     }
 
     try {
-      // Call backend API
-      await moveCompaniesToCollection([parseInt(companyId)], newCollectionId);
+      // Start async job
+      const job = await startBulkMoveJob([parseInt(companyId)], newCollectionId);
+      // Poll until completion
+      while (true) {
+        const status = await getJobStatus(job.id);
+        const desc = typeof status.total === 'number' && status.total > 0
+          ? `Moving ${Math.min(status.progress, status.total)}/${status.total}...`
+          : 'Moving...';
+        const tid = globalToastId || 'global-saving';
+        toast.update(tid, { status: 'loading', description: desc });
+        if (status.status === 'completed') break;
+        if (status.status === 'failed') throw new Error(status.error_message || 'Bulk move failed');
+        await new Promise(r => setTimeout(r, 500));
+      }
 
       // Success - remove pending operation
       setPendingOperations(prev => {
@@ -378,8 +390,19 @@ function App() {
     });
 
     try {
-      // Call backend API
-      await moveCompaniesToCollection(Array.from(selectedCompanies), targetCollectionId);
+      // Start async job
+      const job = await startBulkMoveJob(Array.from(selectedCompanies), targetCollectionId);
+      while (true) {
+        const status = await getJobStatus(job.id);
+        const desc = typeof status.total === 'number' && status.total > 0
+          ? `Moving ${Math.min(status.progress, status.total)}/${status.total}...`
+          : 'Moving...';
+        const tid = globalToastId || 'global-saving';
+        toast.update(tid, { status: 'loading', description: desc });
+        if (status.status === 'completed') break;
+        if (status.status === 'failed') throw new Error(status.error_message || 'Bulk move failed');
+        await new Promise(r => setTimeout(r, 600));
+      }
 
       setPendingOperations(prev => {
         const newMap = new Map(prev);
@@ -441,7 +464,18 @@ function App() {
     });
 
     try {
-      await moveAllInCollection(sourceColumnId, targetColumnId);
+      const job = await startMoveAllJob(sourceColumnId, targetColumnId);
+      while (true) {
+        const status = await getJobStatus(job.id);
+        const desc = typeof status.total === 'number' && status.total > 0
+          ? `Moving ${Math.min(status.progress, status.total)}/${status.total}...`
+          : 'Moving...';
+        const tid = globalToastId || 'global-saving';
+        toast.update(tid, { status: 'loading', description: desc });
+        if (status.status === 'completed') break;
+        if (status.status === 'failed') throw new Error(status.error_message || 'Move-all failed');
+        await new Promise(r => setTimeout(r, 800));
+      }
       // Clear select-all flag for source
       setSelectAllColumns(prev => {
         const next = new Set(prev);
