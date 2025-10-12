@@ -55,6 +55,11 @@ def get_company_collection_by_id(
     q: Optional[str] = Query(None, description="Search by company name (case-insensitive)"),
     db: Session = Depends(database.get_db),
 ):
+    collection = db.query(database.CompanyCollection).get(collection_id)
+    if not collection:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail=f"Collection not found: {collection_id}")
+
     query = (
         db.query(database.Company)
         .filter(database.Company.collection_id == collection_id)
@@ -71,9 +76,7 @@ def get_company_collection_by_id(
 
     return CompanyCollectionOutput(
         id=collection_id,
-        collection_name=db.query(database.CompanyCollection)
-        .get(collection_id)
-        .collection_name,
+        collection_name=collection.collection_name,
         companies=companies,
         total=total_count,
     )
@@ -93,9 +96,12 @@ def move_all_companies_in_collection(
     # Preserve existing sync endpoint for compatibility
     source = db.query(database.CompanyCollection).get(collection_id)
     target = db.query(database.CompanyCollection).get(request.target_collection_id)
-    if not source or not target:
+    if not source:
         from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="Collection not found")
+        raise HTTPException(status_code=404, detail=f"Source collection not found: {collection_id}")
+    if not target:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail=f"Target collection not found: {request.target_collection_id}")
 
     result = (
         db.query(database.Company)
@@ -192,9 +198,12 @@ def start_move_all_job(
     """Start an async move-all job. Returns job metadata immediately."""
     source = db.query(database.CompanyCollection).get(collection_id)
     target = db.query(database.CompanyCollection).get(request.target_collection_id)
-    if not source or not target:
+    if not source:
         from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="Collection not found")
+        raise HTTPException(status_code=404, detail=f"Source collection not found: {collection_id}")
+    if not target:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail=f"Target collection not found: {request.target_collection_id}")
 
     job = database.Job(
         status="queued",
