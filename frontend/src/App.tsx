@@ -492,16 +492,16 @@ function App() {
         await new Promise(r => setTimeout(r, 500));
       }
 
-      // Success - remove pending operation
+      // Reconcile first so base data reflects server truth (overlay already shows this)
+      if (fromColumnId) await reconcileColumns([fromColumnId, newCollectionId]);
+      // Then remove overlay (no visual change since base now matches overlay)
+      removeActiveJob(job.id);
+      removePendingMutation(operationId);
       setPendingOperations(prev => {
         const newMap = new Map(prev);
         newMap.delete(operationId);
         return newMap;
       });
-      removeActiveJob(job.id);
-      removePendingMutation(operationId);
-      // Reconcile affected columns (should not change the view)
-      if (fromColumnId) await reconcileColumns([fromColumnId, newCollectionId]);
     } catch (error) {
       console.error(`Failed to move company:`, error);
       setError(`Failed to move company. Please try again.`);
@@ -559,7 +559,7 @@ function App() {
       // Start async job
       const job = await startBulkMoveJob(Array.from(selectedCompanies), targetCollectionId);
       addActiveJob(job.id);
-      addPendingMutation({ jobId: job.id, kind: 'bulk-move', to: targetCollectionId, companyIds: Array.from(selectedCompanies) });
+      // Overlay already added above with operationId
       while (true) {
         const status = await getJobStatus(job.id);
         const desc = typeof status.total === 'number' && status.total > 0
@@ -572,16 +572,17 @@ function App() {
         await new Promise(r => setTimeout(r, 600));
       }
 
+      // Reconcile all involved columns first
+      const affectedSources = Object.keys(countsBySource);
+      await reconcileColumns([...affectedSources, targetCollectionId]);
+      // Then remove overlay (no visual change since base now matches overlay)
+      removeActiveJob(job.id);
+      removePendingMutation(operationId);
       setPendingOperations(prev => {
         const newMap = new Map(prev);
         newMap.delete(operationId);
         return newMap;
       });
-      removeActiveJob(job.id);
-      removePendingMutation(operationId);
-      // Reconcile all involved columns
-      const affectedSources = Object.keys(countsBySource);
-      await reconcileColumns([...affectedSources, targetCollectionId]);
     } catch (error) {
       setSelectedCompanies(originalSelection);
       setError(`Failed to move ${selectedCompanies.size} companies. Please try again.`);
@@ -631,7 +632,7 @@ function App() {
     try {
       const job = await startMoveAllJob(sourceColumnId, targetColumnId);
       addActiveJob(job.id);
-      addPendingMutation({ jobId: job.id, kind: 'move-all', source: sourceColumnId, target: targetColumnId });
+      // Overlay already added above with operationId
       while (true) {
         const status = await getJobStatus(job.id);
         const desc = typeof status.total === 'number' && status.total > 0
@@ -643,6 +644,11 @@ function App() {
         if (status.status === 'failed') throw new Error(status.error_message || 'Move-all failed');
         await new Promise(r => setTimeout(r, 800));
       }
+      // Reconcile first so base data matches overlay
+      await reconcileColumns([sourceColumnId, targetColumnId]);
+      // Then remove overlay (no visual change since base now matches)
+      removeActiveJob(job.id);
+      removePendingMutation(operationId);
       // Clear select-all flag for source
       setSelectAllColumns(prev => {
         const next = new Set(prev);
@@ -654,9 +660,6 @@ function App() {
         next.delete(operationId);
         return next;
       });
-      removeActiveJob(job.id);
-      removePendingMutation(operationId);
-      await reconcileColumns([sourceColumnId, targetColumnId]);
     } catch (e) {
       console.error('Failed to move all companies in column', e);
       setCompanies(originalCompanies);
