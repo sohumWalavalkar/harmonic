@@ -133,13 +133,15 @@ function App() {
 
   // If collections UUIDs changed (seed/reset), clear overlay both in storage and state
   useEffect(() => {
+    // Only check version after collections have loaded to avoid clearing on first paint
+    if (collections.length === 0) return;
     const storedVersion = localStorage.getItem(PENDING_MUTATIONS_VERSION_KEY);
     const currentVersion = collectionsVersion();
     if (storedVersion && storedVersion !== currentVersion) {
       setPendingMutationsState([]);
       savePendingMutations([]);
     }
-  }, [collectionsVersion, savePendingMutations]);
+  }, [collections, collectionsVersion, savePendingMutations]);
 
   // Reconcile helper: refresh specified columns from server and update companies/totals
   const reconcileColumns = useCallback(async (columnIds: string[]) => {
@@ -396,7 +398,7 @@ function App() {
   }, [collections, debouncedSearchQuery, initialLoadDone]);
 
   // Derive current view from desired overlay. This ensures the UI always shows the final desired state.
-  const desiredMuts = sanitizePendingMutations(pendingMutations);
+  const desiredMuts = collections.length === 0 ? pendingMutations : sanitizePendingMutations(pendingMutations);
   const { companies: viewCompanies, totals: viewTotals } = applyOptimisticOverlay(companies, totalByCollection, desiredMuts);
 
   // derived: not currently used, but handy for future optimizations
