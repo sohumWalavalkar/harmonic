@@ -325,6 +325,15 @@ export const KanbanProvider = <
     if (card) {
       setActiveCardId(event.active.id as string);
     }
+    try {
+      const name = card?.name ?? (card as any)?.company_name;
+      // eslint-disable-next-line no-console
+      console.info('[Drag] start', {
+        id: String(event.active.id),
+        name,
+        fromColumn: card?.column,
+      });
+    } catch {}
     onDragStart?.(event);
   };
 
@@ -347,6 +356,18 @@ export const KanbanProvider = <
       overItem?.column ||
       columns.find(col => col.id === over.id)?.id ||
       columns[0]?.id;
+
+    try {
+      const name = (activeItem as any)?.name ?? (activeItem as any)?.company_name;
+      // eslint-disable-next-line no-console
+      console.info('[Drag] over', {
+        id: String(active.id),
+        name,
+        fromColumn: activeColumn,
+        overId: String(over.id),
+        toColumn: overColumn,
+      });
+    } catch {}
 
     if (activeColumn !== overColumn) {
       // Only mutate data if onDataChange is provided
@@ -382,6 +403,19 @@ export const KanbanProvider = <
     const newIndex = newData.findIndex((item) => item.id === over.id);
 
     newData = arrayMove(newData, oldIndex, newIndex);
+
+    try {
+      const activeItem = data.find((d) => d.id === active.id);
+      const overItem = data.find((d) => d.id === over.id);
+      const name = (activeItem as any)?.name ?? (activeItem as any)?.company_name;
+      const toColumn = overItem?.column || columns.find(col => col.id === over.id)?.id;
+      // eslint-disable-next-line no-console
+      console.info('[Drag] end', {
+        id: String(active.id),
+        name,
+        toColumn,
+      });
+    } catch {}
 
     onDataChange?.(newData);
   };
