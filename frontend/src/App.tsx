@@ -5,6 +5,8 @@ import { useToast } from "@/components/ui/toast";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { getCollectionsMetadata, getCollectionsById, startBulkMoveJob, startMoveAllJob, getJobStatus, ICompany, ICollection } from "./utils/jam-api";
+import { applyOptimisticOverlay } from "./utils/optimistic";
+// import { applyOptimisticOverlay } from "./utils/optimistic";
 import { updateCompanyLabels } from "./utils/jam-api";
 import {
   Sidebar,
@@ -49,6 +51,7 @@ function App() {
   const location = useLocation();
   const toast = useToast();
   const [globalToastId, setGlobalToastId] = useState<string | null>(null);
+  // Hydration gates removed for desired-overlay rendering
 
   // Persist active job IDs across reloads so we can resume polling and keep the toast visible
   const ACTIVE_JOBS_KEY = 'jam-active-jobs';
@@ -67,6 +70,126 @@ function App() {
   }, []);
   const addActiveJob = useCallback((id: string) => { saveActiveJobs([...loadActiveJobs(), id]); }, [loadActiveJobs, saveActiveJobs]);
   const removeActiveJob = useCallback((id: string) => { saveActiveJobs(loadActiveJobs().filter(x => x !== id)); }, [loadActiveJobs, saveActiveJobs]);
+
+  // Persist pending optimistic mutations so UI can re-apply after reload
+  type PendingMutation =
+    | { jobId: string; kind: 'bulk-move'; to: string; companyIds: number[] }
+    | { jobId: string; kind: 'move-all'; source: string; target: string };
+  const PENDING_MUTATIONS_KEY = 'jam-pending-mutations';
+  const PENDING_MUTATIONS_VERSION_KEY = 'jam-pending-mutations-version';
+  const collectionsVersion = useCallback(() => {
+    return collections.map(c => c.id).sort().join('|');
+  }, [collections]);
+  const loadPendingMutations = useCallback((): PendingMutation[] => {
+    try {
+      const raw = localStorage.getItem(PENDING_MUTATIONS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed as PendingMutation[] : [];
+    } catch { return []; }
+  }, []);
+  const savePendingMutations = useCallback((items: PendingMutation[]) => {
+    try {
+      // Cap list to avoid unbounded growth
+      const capped = items.slice(-50);
+      localStorage.setItem(PENDING_MUTATIONS_KEY, JSON.stringify(capped));
+      localStorage.setItem(PENDING_MUTATIONS_VERSION_KEY, collectionsVersion());
+    } catch {}
+  }, [collectionsVersion]);
+  const [pendingMutations, setPendingMutationsState] = useState<PendingMutation[]>(() => loadPendingMutations());
+  const addPendingMutation = useCallback((m: PendingMutation) => {
+    setPendingMutationsState(prev => {
+      const next = [...prev, m];
+      savePendingMutations(next);
+      return next;
+    });
+  }, [savePendingMutations]);
+  const removePendingMutation = useCallback((jobId: string) => {
+    setPendingMutationsState(prev => {
+      const next = prev.filter(m => m.jobId !== jobId);
+      savePendingMutations(next);
+      return next;
+    });
+  }, [savePendingMutations]);
+  const removePendingMutationsByKind = useCallback((predicate: (m: PendingMutation) => boolean) => {
+    setPendingMutationsState(prev => {
+      const next = prev.filter(m => !predicate(m));
+      savePendingMutations(next);
+      return next;
+    });
+  }, [savePendingMutations]);
+
+  // Track whether we've re-applied optimistic overlay after initial load
+  // Overlay reapplies on every render via derived view
+
+  // Sanitize pending mutations against current collections (drop invalid targets/sources)
+  const sanitizePendingMutations = useCallback((muts: PendingMutation[]): PendingMutation[] => {
+    const validColumns = new Set(collections.map(c => c.id));
+    return muts.filter(m => (
+      (m.kind === 'bulk-move' && validColumns.has(m.to)) ||
+      (m.kind === 'move-all' && validColumns.has(m.source) && validColumns.has(m.target))
+    ));
+  }, [collections]);
+
+  // If collections UUIDs changed (seed/reset), clear overlay both in storage and state
+  useEffect(() => {
+    const storedVersion = localStorage.getItem(PENDING_MUTATIONS_VERSION_KEY);
+    const currentVersion = collectionsVersion();
+    if (storedVersion && storedVersion !== currentVersion) {
+      setPendingMutationsState([]);
+      savePendingMutations([]);
+    }
+  }, [collectionsVersion, savePendingMutations]);
+
+  // Reconcile helper: refresh specified columns from server and update companies/totals
+  const reconcileColumns = useCallback(async (columnIds: string[]) => {
+    try {
+      const unique = Array.from(new Set(columnIds));
+      const pageSizeLocal = 25;
+      const responses = await Promise.all(unique.map(async (colId) => {
+        try {
+          const res = await getCollectionsById(colId, 0, pageSizeLocal, debouncedSearchQuery || undefined);
+          return { colId, res };
+        } catch (e) {
+          return { colId, res: null as any };
+        }
+      }));
+      setCompanies(prev => {
+        let next = prev;
+        for (const { colId, res } of responses) {
+          if (!res) continue;
+          // Remove existing items for this column and add fresh ones
+          next = next.filter(c => c.column !== colId);
+          const fresh: CompanyKanbanItem[] = res.companies.map((company: ICompany) => ({
+            ...company,
+            id: company.id.toString(),
+            column: colId,
+            name: company.company_name,
+          }));
+          next = [...next, ...fresh];
+        }
+        return next;
+      });
+      setTotalByCollection(prev => {
+        const next = { ...prev };
+        for (const { colId, res } of responses) {
+          if (!res) continue;
+          next[colId] = res.total;
+        }
+        return next;
+      });
+      setOffsetByCollection(prev => {
+        const next = { ...prev };
+        for (const { colId, res } of responses) {
+          if (!res) continue;
+          next[colId] = res.companies.length;
+        }
+        return next;
+      });
+    } catch (e) {
+      // best-effort; ignore
+    }
+  }, [debouncedSearchQuery]);
 
   // Show a single global saving toast when any operation is pending
   useEffect(() => {
@@ -203,6 +326,8 @@ function App() {
     return () => { cancelled = true; };
   }, [loadActiveJobs, removeActiveJob, toast, globalToastId]);
 
+  // Desired-overlay rendering removes hydration gating
+
   // Load companies per collection whenever collections or debounced search changes
   useEffect(() => {
     const abortController = new AbortController();
@@ -270,6 +395,10 @@ function App() {
     return () => abortController.abort();
   }, [collections, debouncedSearchQuery, initialLoadDone]);
 
+  // Derive current view from desired overlay. This ensures the UI always shows the final desired state.
+  const desiredMuts = sanitizePendingMutations(pendingMutations);
+  const { companies: viewCompanies, totals: viewTotals } = applyOptimisticOverlay(companies, totalByCollection, desiredMuts);
+
   // derived: not currently used, but handy for future optimizations
   // const hasMoreByColumn = useMemo(() => {
   //   const map: Record<string, boolean> = {};
@@ -315,14 +444,14 @@ function App() {
 
   // Router handles URL <-> view; no manual sync needed
 
-  // Handler for moving companies between collections
+  // Handler for moving companies between collections (desired state first)
   const handleMoveCompany = useCallback(async (companyId: string, newCollectionId: string) => {
     const movingCompany = companies.find(c => c.id === companyId);
     const operationId = `move-${companyId}-${Date.now()}`;
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
 
-    // Store original state for rollback and undo
+    // Store original state for undo only
     const originalData = [...companies];
     const originalSelection = new Set(selectedCompanies);
 
@@ -341,31 +470,15 @@ function App() {
       }]);
     }
 
-    // Optimistic UI update
-    setCompanies(prev => {
-      const updated = prev.map(company =>
-        company.id === companyId
-          ? { ...company, column: newCollectionId }
-          : company
-      );
-      return updated;
-    });
-
-    // Optimistically update totals (header counts)
-    const originalTotals = { ...totalByCollection };
+    // Desired overlay immediately reflects final state
     const fromColumnId = movingCompany?.column;
-    if (fromColumnId && fromColumnId !== newCollectionId) {
-      setTotalByCollection(prev => ({
-        ...prev,
-        [fromColumnId]: Math.max(0, (prev[fromColumnId] ?? 0) - 1),
-        [newCollectionId]: (prev[newCollectionId] ?? 0) + 1,
-      }));
-    }
+    addPendingMutation({ jobId: operationId, kind: 'bulk-move', to: newCollectionId, companyIds: [parseInt(companyId)] });
 
     try {
       // Start async job
       const job = await startBulkMoveJob([parseInt(companyId)], newCollectionId);
       addActiveJob(job.id);
+      // Job started, overlay already added tied to operationId (not job.id)
       // Poll until completion
       while (true) {
         const status = await getJobStatus(job.id);
@@ -386,11 +499,11 @@ function App() {
         return newMap;
       });
       removeActiveJob(job.id);
+      removePendingMutation(operationId);
+      // Reconcile affected columns (should not change the view)
+      if (fromColumnId) await reconcileColumns([fromColumnId, newCollectionId]);
     } catch (error) {
       console.error(`Failed to move company:`, error);
-      // Rollback on error
-      setCompanies(originalData);
-      setTotalByCollection(originalTotals);
       setError(`Failed to move company. Please try again.`);
 
       setPendingOperations(prev => {
@@ -398,7 +511,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
-      try { removeActiveJob((window as any).__lastJobId ?? ''); } catch {}
+      removePendingMutation(operationId);
     }
   }, [companies, collections, selectedCompanies]);
 
@@ -432,39 +545,21 @@ function App() {
       }]);
     }
 
-    // Optimistic UI update
-    setCompanies(prev =>
-      prev.map(company =>
-        selectedCompanies.has(parseInt(company.id))
-          ? { ...company, column: targetCollectionId }
-          : company
-      )
-    );
-    setSelectedCompanies(new Set());
-
-    // Optimistically update totals per column
-    const originalTotals = { ...totalByCollection };
+    // Desired overlay: reflect final UI immediately
     const countsBySource: Record<string, number> = {};
     companies.forEach(c => {
       if (selectedCompanies.has(parseInt(c.id))) {
         countsBySource[c.column] = (countsBySource[c.column] ?? 0) + 1;
       }
     });
-    setTotalByCollection(prev => {
-      const next = { ...prev };
-      for (const [sourceId, count] of Object.entries(countsBySource)) {
-        if (sourceId !== targetCollectionId) {
-          next[sourceId] = Math.max(0, (next[sourceId] ?? 0) - count);
-          next[targetCollectionId] = (next[targetCollectionId] ?? 0) + count;
-        }
-      }
-      return next;
-    });
+    addPendingMutation({ jobId: operationId, kind: 'bulk-move', to: targetCollectionId, companyIds: Array.from(selectedCompanies) });
+    setSelectedCompanies(new Set());
 
     try {
       // Start async job
       const job = await startBulkMoveJob(Array.from(selectedCompanies), targetCollectionId);
       addActiveJob(job.id);
+      addPendingMutation({ jobId: job.id, kind: 'bulk-move', to: targetCollectionId, companyIds: Array.from(selectedCompanies) });
       while (true) {
         const status = await getJobStatus(job.id);
         const desc = typeof status.total === 'number' && status.total > 0
@@ -483,11 +578,12 @@ function App() {
         return newMap;
       });
       removeActiveJob(job.id);
+      removePendingMutation(operationId);
+      // Reconcile all involved columns
+      const affectedSources = Object.keys(countsBySource);
+      await reconcileColumns([...affectedSources, targetCollectionId]);
     } catch (error) {
-      // Rollback on error
-      setCompanies(originalData);
       setSelectedCompanies(originalSelection);
-      setTotalByCollection(originalTotals);
       setError(`Failed to move ${selectedCompanies.size} companies. Please try again.`);
 
       setPendingOperations(prev => {
@@ -495,7 +591,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
-      try { removeActiveJob((window as any).__lastJobId ?? ''); } catch {}
+      removePendingMutation(operationId);
     }
   }, [companies, selectedCompanies, collections]);
 
@@ -513,7 +609,6 @@ function App() {
     const originalCompanies = [...companies];
     const originalTotals = { ...totalByCollection };
     const originalSelected = new Set(selectedCompanies);
-    const countToMove = (totalByCollection[sourceColumnId] ?? 0);
 
     // compute names if needed in future
 
@@ -524,14 +619,9 @@ function App() {
         .map(c => parseInt(c.id))
     );
 
-    // Optimistic UI: move visible items and update totals
-    setCompanies(prev => prev.map(c => c.column === sourceColumnId ? { ...c, column: targetColumnId } : c));
-    setTotalByCollection(prev => ({
-      ...prev,
-      [sourceColumnId]: 0,
-      [targetColumnId]: (prev[targetColumnId] ?? 0) + countToMove,
-    }));
-    // Optimistically unselect moved items from selection
+    // Desired overlay: reflect final UI immediately
+    addPendingMutation({ jobId: operationId, kind: 'move-all', source: sourceColumnId, target: targetColumnId });
+    // Unselect moved items from selection
     setSelectedCompanies(prev => {
       const next = new Set(prev);
       movedIds.forEach(id => next.delete(id));
@@ -541,6 +631,7 @@ function App() {
     try {
       const job = await startMoveAllJob(sourceColumnId, targetColumnId);
       addActiveJob(job.id);
+      addPendingMutation({ jobId: job.id, kind: 'move-all', source: sourceColumnId, target: targetColumnId });
       while (true) {
         const status = await getJobStatus(job.id);
         const desc = typeof status.total === 'number' && status.total > 0
@@ -564,6 +655,8 @@ function App() {
         return next;
       });
       removeActiveJob(job.id);
+      removePendingMutation(operationId);
+      await reconcileColumns([sourceColumnId, targetColumnId]);
     } catch (e) {
       console.error('Failed to move all companies in column', e);
       setCompanies(originalCompanies);
@@ -575,7 +668,7 @@ function App() {
         next.delete(operationId);
         return next;
       });
-      try { removeActiveJob((window as any).__lastJobId ?? ''); } catch {}
+      removePendingMutationsByKind(m => m.kind === 'move-all' && m.source === sourceColumnId && m.target === targetColumnId);
     }
   }, [companies, totalByCollection]);
 
@@ -716,7 +809,7 @@ function App() {
                   element={
                     <KanbanBoardComponent
                       collections={collections}
-                      companies={companies}
+                      companies={viewCompanies}
                       searchQuery={searchQuery}
                       onSearchChange={setSearchQuery}
                       serverSearchMode={Boolean(debouncedSearchQuery)}
@@ -733,7 +826,7 @@ function App() {
                       onSetLabels={handleSetLabels}
                       pageByColumn={pageByCollection}
                       pageSize={pageSize}
-                      totalByColumn={totalByCollection}
+                      totalByColumn={viewTotals}
                       onPageChange={handlePageChange}
                       selectAllColumns={selectAllColumns}
                       onMoveAllFromColumn={handleMoveAllFromColumn}
