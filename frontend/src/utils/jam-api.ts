@@ -165,10 +165,14 @@ export async function startMoveAllJob(sourceCollectionId: string, targetCollecti
 
 export async function getJobStatus(jobId: string): Promise<JobStatus> {
     try {
-        // Companies route exposes a jobs status endpoint; collections also has one.
+        // Prefer companies endpoint; fallback to collections if not found
         const response = await axios.get(`${BASE_URL}/companies/jobs/${jobId}`);
-        return response.data;
-    } catch (error) {
+        return response.data as JobStatus;
+    } catch (error: any) {
+        if (error?.response?.status === 404) {
+            const alt = await axios.get(`${BASE_URL}/collections/jobs/${jobId}`);
+            return alt.data as JobStatus;
+        }
         console.error('Error fetching job status:', error);
         throw error;
     }

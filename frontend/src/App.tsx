@@ -50,12 +50,30 @@ function App() {
   const toast = useToast();
   const [globalToastId, setGlobalToastId] = useState<string | null>(null);
 
+  // Persist active job IDs across reloads so we can resume polling and keep the toast visible
+  const ACTIVE_JOBS_KEY = 'jam-active-jobs';
+  const loadActiveJobs = useCallback((): string[] => {
+    try {
+      const raw = localStorage.getItem(ACTIVE_JOBS_KEY);
+      if (!raw) return [];
+      const ids = JSON.parse(raw) as string[];
+      return Array.isArray(ids) ? ids : [];
+    } catch {
+      return [];
+    }
+  }, []);
+  const saveActiveJobs = useCallback((ids: string[]) => {
+    try { localStorage.setItem(ACTIVE_JOBS_KEY, JSON.stringify(Array.from(new Set(ids)))); } catch {}
+  }, []);
+  const addActiveJob = useCallback((id: string) => { saveActiveJobs([...loadActiveJobs(), id]); }, [loadActiveJobs, saveActiveJobs]);
+  const removeActiveJob = useCallback((id: string) => { saveActiveJobs(loadActiveJobs().filter(x => x !== id)); }, [loadActiveJobs, saveActiveJobs]);
+
   // Show a single global saving toast when any operation is pending
   useEffect(() => {
     const hasPending = pendingOperations.size > 0;
     if (hasPending && !globalToastId) {
-      const id = toast.loading('Saving...', { id: 'global-saving' });
-      setGlobalToastId(id);
+      const tid = toast.loading('Saving...', { id: 'global-saving' });
+      setGlobalToastId(tid);
     } else if (!hasPending && globalToastId) {
       toast.dismiss(globalToastId);
       setGlobalToastId(null);
@@ -133,6 +151,57 @@ function App() {
     };
     loadCollections();
   }, []);
+
+  // On mount, resume polling for any active jobs persisted in localStorage and keep the global toast visible
+  useEffect(() => {
+    const active = loadActiveJobs();
+    if (active.length === 0) return;
+
+    // Ensure the saving toast is visible via pending operation entries
+    setPendingOperations(prev => {
+      const next = new Map(prev);
+      active.forEach(id => next.set(`resume-${id}`, true));
+      return next;
+    });
+
+    let cancelled = false;
+    (async () => {
+      let ids = loadActiveJobs();
+      while (!cancelled && ids.length > 0) {
+        try {
+          const statuses = await Promise.all(ids.map(id => getJobStatus(id).catch(() => null)));
+          const valid = statuses.filter(Boolean) as Array<Awaited<ReturnType<typeof getJobStatus>>>;
+          const total = valid.reduce((acc, s) => acc + (typeof s.total === 'number' ? s.total : 0), 0);
+          const progress = valid.reduce((acc, s) => acc + (typeof s.progress === 'number' ? s.progress : 0), 0);
+          const desc = total > 0 ? `Moving ${Math.min(progress, total)}/${total}...` : 'Moving...';
+          const tid = globalToastId || 'global-saving';
+          toast.update(tid, { status: 'loading', description: desc });
+
+          // Remove finished/failed jobs
+          const remaining = ids.filter((_, idx) => {
+            const st = statuses[idx] as any;
+            return st && st.status !== 'completed' && st.status !== 'failed';
+          });
+          if (remaining.length !== ids.length) {
+            const finished = ids.filter((_, idx) => {
+              const st = statuses[idx] as any;
+              return !st || st.status === 'completed' || st.status === 'failed';
+            });
+            finished.forEach(id => {
+              removeActiveJob(id);
+              setPendingOperations(prev => { const next = new Map(prev); next.delete(`resume-${id}`); return next; });
+            });
+          }
+          ids = loadActiveJobs();
+        } catch {
+          // Ignore transient errors; continue polling
+        }
+        await new Promise(r => setTimeout(r, 800));
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [loadActiveJobs, removeActiveJob, toast, globalToastId]);
 
   // Load companies per collection whenever collections or debounced search changes
   useEffect(() => {
@@ -296,6 +365,7 @@ function App() {
     try {
       // Start async job
       const job = await startBulkMoveJob([parseInt(companyId)], newCollectionId);
+      addActiveJob(job.id);
       // Poll until completion
       while (true) {
         const status = await getJobStatus(job.id);
@@ -315,6 +385,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      removeActiveJob(job.id);
     } catch (error) {
       console.error(`Failed to move company:`, error);
       // Rollback on error
@@ -327,6 +398,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      try { removeActiveJob((window as any).__lastJobId ?? ''); } catch {}
     }
   }, [companies, collections, selectedCompanies]);
 
@@ -392,6 +464,7 @@ function App() {
     try {
       // Start async job
       const job = await startBulkMoveJob(Array.from(selectedCompanies), targetCollectionId);
+      addActiveJob(job.id);
       while (true) {
         const status = await getJobStatus(job.id);
         const desc = typeof status.total === 'number' && status.total > 0
@@ -409,6 +482,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      removeActiveJob(job.id);
     } catch (error) {
       // Rollback on error
       setCompanies(originalData);
@@ -421,6 +495,7 @@ function App() {
         newMap.delete(operationId);
         return newMap;
       });
+      try { removeActiveJob((window as any).__lastJobId ?? ''); } catch {}
     }
   }, [companies, selectedCompanies, collections]);
 
@@ -465,6 +540,7 @@ function App() {
 
     try {
       const job = await startMoveAllJob(sourceColumnId, targetColumnId);
+      addActiveJob(job.id);
       while (true) {
         const status = await getJobStatus(job.id);
         const desc = typeof status.total === 'number' && status.total > 0
@@ -487,6 +563,7 @@ function App() {
         next.delete(operationId);
         return next;
       });
+      removeActiveJob(job.id);
     } catch (e) {
       console.error('Failed to move all companies in column', e);
       setCompanies(originalCompanies);
@@ -498,6 +575,7 @@ function App() {
         next.delete(operationId);
         return next;
       });
+      try { removeActiveJob((window as any).__lastJobId ?? ''); } catch {}
     }
   }, [companies, totalByCollection]);
 
