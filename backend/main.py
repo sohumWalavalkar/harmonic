@@ -108,7 +108,7 @@ def seed_database(db: Session):
         ))
 
     # Next 10 companies go to "Liked Companies List" (also in My List)
-    for i in range(10):
+    for i in range(50):
         companies.append(database.Company(
             company_name=randomname.get_name().replace("-", " ").title(),
             collection_id=liked_companies.id,
