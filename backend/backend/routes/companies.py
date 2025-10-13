@@ -3,6 +3,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import update, func
 from typing import Optional
+import json
+import threading
+import time
+import uuid as _uuid
 
 from backend.db import database
 
@@ -121,6 +125,131 @@ def bulk_move_companies(
     db.commit()
 
     return {"message": f"Moved {len(request.company_ids)} companies to {target_collection.collection_name}"}
+
+
+class StartBulkMoveJobRequest(BaseModel):
+    company_ids: list[int]
+    collection_id: _uuid.UUID
+
+
+class JobStatusResponse(BaseModel):
+    id: _uuid.UUID
+    status: str
+    operation: str
+    progress: int
+    total: int
+    error_message: Optional[str] = None
+
+
+def _run_bulk_move_job(job_id: _uuid.UUID, company_ids: list[int], target_collection_id: _uuid.UUID):
+    db = database.SessionLocal()
+    try:
+        job = db.query(database.Job).get(job_id)
+        if not job:
+            return
+        job.status = "processing"
+        job.updated_at = func.now()
+        job.total = len(company_ids)
+        job.progress = 0
+        db.add(job)
+        db.commit()
+
+        batch_size = 100
+        moved = 0
+        for i in range(0, len(company_ids), batch_size):
+            batch_ids = company_ids[i:i+batch_size]
+            if not batch_ids:
+                continue
+            # Simulate work
+            time.sleep(0.1)
+            db.execute(
+                update(database.Company)
+                .where(database.Company.id.in_(batch_ids))
+                .values(collection_id=target_collection_id)
+            )
+            db.commit()
+            moved += len(batch_ids)
+            job = db.query(database.Job).get(job_id)
+            if not job:
+                break
+            job.progress = moved
+            job.updated_at = func.now()
+            db.add(job)
+            db.commit()
+
+        job = db.query(database.Job).get(job_id)
+        if job:
+            job.status = "completed"
+            job.updated_at = func.now()
+            db.add(job)
+            db.commit()
+    except Exception as e:
+        job = db.query(database.Job).get(job_id)
+        if job:
+            job.status = "failed"
+            job.error_message = str(e)
+            job.updated_at = func.now()
+            db.add(job)
+            db.commit()
+    finally:
+        db.close()
+
+
+@router.post("/bulk-move-async", response_model=JobStatusResponse)
+def start_bulk_move_job(
+    request: StartBulkMoveJobRequest,
+    db: Session = Depends(database.get_db),
+):
+    target_collection = db.query(database.CompanyCollection).get(request.collection_id)
+    if not target_collection:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Target collection not found")
+
+    job = database.Job(
+        status="queued",
+        operation="bulk-move",
+        payload=json.dumps({
+            "company_ids": request.company_ids,
+            "collection_id": str(request.collection_id),
+        }),
+        total=len(request.company_ids),
+        progress=0,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    t = threading.Thread(
+        target=_run_bulk_move_job,
+        args=(job.id, request.company_ids, request.collection_id),
+        daemon=True,
+    )
+    t.start()
+
+    return JobStatusResponse(
+        id=job.id,
+        status=job.status,
+        operation=job.operation,
+        progress=job.progress,
+        total=job.total,
+        error_message=job.error_message,
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=JobStatusResponse)
+def get_job_status(job_id: _uuid.UUID, db: Session = Depends(database.get_db)):
+    job = db.query(database.Job).get(job_id)
+    if not job:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Job not found")
+    return JobStatusResponse(
+        id=job.id,
+        status=job.status,
+        operation=job.operation,
+        progress=job.progress,
+        total=job.total,
+        error_message=job.error_message,
+    )
 
 
 @router.patch("/{company_id}/labels", response_model=CompanyOutput)

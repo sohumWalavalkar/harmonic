@@ -14,6 +14,7 @@ from sqlalchemy import (
     create_engine,
     func,
     Boolean,
+    Text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
@@ -67,4 +68,24 @@ class CompanyCollection(Base):
     id: Column[uuid.UUID] = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     collection_name = Column(String, index=True)
 
+
+class Job(Base):
+    __tablename__ = "jobs"
+
+    id: Column[uuid.UUID] = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    created_at: Union[datetime, Column[datetime]] = Column(
+        DateTime, default=datetime.utcnow, server_default=func.now(), nullable=False
+    )
+    updated_at: Union[datetime, Column[datetime]] = Column(
+        DateTime, default=datetime.utcnow, server_default=func.now(), nullable=False
+    )
+    # queued, processing, completed, failed
+    status = Column(String, nullable=False, default="queued")
+    # operation name e.g., bulk-move, move-all
+    operation = Column(String, nullable=False)
+    # optional JSON-encoded payload details
+    payload = Column(Text, nullable=True)
+    progress = Column(Integer, nullable=False, default=0)
+    total = Column(Integer, nullable=False, default=0)
+    error_message = Column(Text, nullable=True)
 
