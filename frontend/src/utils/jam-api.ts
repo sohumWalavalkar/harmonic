@@ -92,44 +92,6 @@ export async function updateCompanyLabels(companyId: number, payload: CompanyLab
     }
 }
 
-// DEPRECATED: Use jobs API instead for optimistic UI with persistence
-export async function moveCompanyToCollection(companyId: number, collectionId: string): Promise<void> {
-    try {
-        await axios.post(`${BASE_URL}/companies/${companyId}/move`, {
-            collection_id: collectionId
-        });
-    } catch (error) {
-        console.error('Error moving company:', error);
-        throw error;
-    }
-}
-
-// DEPRECATED: Use enqueueBulkMoveCompanies instead for optimistic UI with persistence
-export async function moveCompaniesToCollection(companyIds: number[], collectionId: string): Promise<void> {
-    try {
-        await axios.post(`${BASE_URL}/companies/bulk-move`, {
-            company_ids: companyIds,
-            collection_id: collectionId
-        });
-    } catch (error) {
-        console.error('Error moving companies:', error);
-        throw error;
-    }
-}
-
-// DEPRECATED: Use enqueueMoveAllCompanies instead for optimistic UI with persistence
-export async function moveAllInCollection(sourceCollectionId: string, targetCollectionId: string): Promise<{ moved: number }> {
-    try {
-        const response = await axios.post(`${BASE_URL}/collections/${sourceCollectionId}/move-all`, {
-            target_collection_id: targetCollectionId,
-        });
-        return response.data;
-    } catch (error) {
-        console.error('Error moving all companies in collection:', error);
-        throw error;
-    }
-}
-
 // Jobs API
 export interface EnqueueMovePayload {
     company_id: number;

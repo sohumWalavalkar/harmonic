@@ -28,11 +28,6 @@ class CompanyBatchOutput(BaseModel):
     total: int
 
 
-class BulkMoveRequest(BaseModel):
-    company_ids: list[int]
-    collection_id: str
-
-
 def fetch_companies_with_liked(
     db: Session, company_ids: list[int]
 ) -> list[CompanyOutput]:
@@ -93,34 +88,6 @@ def get_companies(
         companies=companies,
         total=total_count,
     )
-
-
-@router.post("/bulk-move")
-def bulk_move_companies(
-    request: BulkMoveRequest,
-    db: Session = Depends(database.get_db),
-):
-    """Move multiple companies to a different collection"""
-
-    # Verify the target collection exists
-    target_collection = db.query(database.CompanyCollection).filter(
-        database.CompanyCollection.id == request.collection_id
-    ).first()
-
-    if not target_collection:
-        from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="Target collection not found")
-
-    # Update all companies to the new collection
-    db.execute(
-        update(database.Company)
-        .where(database.Company.id.in_(request.company_ids))
-        .values(collection_id=request.collection_id)
-    )
-
-    db.commit()
-
-    return {"message": f"Moved {len(request.company_ids)} companies to {target_collection.collection_name}"}
 
 
 @router.patch("/{company_id}/labels", response_model=CompanyOutput)
