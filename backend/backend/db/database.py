@@ -15,9 +15,10 @@ from sqlalchemy import (
     func,
     Boolean,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy import Text
 
 SQLALCHEMY_DATABASE_URL = os.getenv('DATABASE_URL')
 
@@ -67,4 +68,23 @@ class CompanyCollection(Base):
     id: Column[uuid.UUID] = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     collection_name = Column(String, index=True)
 
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    # Optional linkage to a company if relevant to the action
+    company_id = Column(Integer, nullable=True)
+    # Actor/user not tracked in this demo; add when auth exists
+    action = Column(String(64), nullable=False)  # e.g., "MOVE_COMPANY"
+    payload = Column(JSONB, nullable=False)
+    status = Column(String(16), nullable=False, default="pending")  # pending|processing|done|failed
+    error = Column(Text, nullable=True)
+    created_at: Union[datetime, Column[datetime]] = Column(
+        DateTime, default=datetime.utcnow, server_default=func.now(), nullable=False
+    )
+    updated_at: Union[datetime, Column[datetime]] = Column(
+        DateTime, default=datetime.utcnow, onupdate=func.now(), nullable=False
+    )
 

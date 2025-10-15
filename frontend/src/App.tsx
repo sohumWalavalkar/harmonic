@@ -4,7 +4,8 @@ import KanbanBoardComponent from "./components/KanbanBoard";
 import { useToast } from "@/components/ui/toast";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { ThemeToggle } from "./components/ThemeToggle";
-import { getCollectionsMetadata, getCollectionsById, moveCompaniesToCollection, moveAllInCollection, ICompany, ICollection } from "./utils/jam-api";
+import { getCollectionsMetadata, getCollectionsById, ICompany, ICollection } from "./utils/jam-api";
+import { enqueueMoveCompany, enqueueBulkMoveCompanies, enqueueMoveAllCompanies, getJobStatus, EnqueueResponse } from "./utils/jam-api";
 import { updateCompanyLabels } from "./utils/jam-api";
 import {
   Sidebar,
@@ -50,6 +51,33 @@ function App() {
   const toast = useToast();
   const [globalToastId, setGlobalToastId] = useState<string | null>(null);
 
+  // Jobs: persist pending move jobs for optimistic-after-refresh
+  type PendingMoveJob = {
+    jobId: number;
+    companyId: number;
+    fromCollectionId: string;
+    toCollectionId: string;
+  };
+  const PENDING_JOBS_KEY = "pendingMoveJobs";
+  const [pendingJobs, setPendingJobs] = useState<PendingMoveJob[]>([]);
+
+  const readPendingJobsFromStorage = useCallback((): PendingMoveJob[] => {
+    try {
+      const raw = localStorage.getItem(PENDING_JOBS_KEY);
+      return raw ? (JSON.parse(raw) as PendingMoveJob[]) : [];
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const writePendingJobsToStorage = useCallback((jobs: PendingMoveJob[]) => {
+    try {
+      localStorage.setItem(PENDING_JOBS_KEY, JSON.stringify(jobs));
+    } catch {
+      // ignore storage failures
+    }
+  }, []);
+
   // Show a single global saving toast when any operation is pending
   useEffect(() => {
     const hasPending = pendingOperations.size > 0;
@@ -61,6 +89,17 @@ function App() {
       setGlobalToastId(null);
     }
   }, [pendingOperations, globalToastId, toast]);
+
+  // Load persisted pending jobs on mount
+  useEffect(() => {
+    const jobs = readPendingJobsFromStorage();
+    if (jobs.length) setPendingJobs(jobs);
+  }, [readPendingJobsFromStorage]);
+
+  // Persist pending jobs whenever they change
+  useEffect(() => {
+    writePendingJobsToStorage(pendingJobs);
+  }, [pendingJobs, writePendingJobsToStorage]);
 
   // Label handlers (DB-backed)
   const handleToggleFavorite = useCallback(async (companyId: string) => {
@@ -183,9 +222,69 @@ function App() {
           newTotals[collectionId] = res.total;
         });
 
-        setCompanies(allCompanies);
+        // Apply all pending jobs in order so we always show the final state
+        // even if several sequential jobs target the same company/column.
+        const optimisticCompanies = allCompanies.map(company => {
+          let finalColumn = company.column;
+          for (const job of pendingJobs) {
+            if (job.companyId === 0) {
+              // Move-all: if this company currently lives in the job's source, shift it
+              if (finalColumn === job.fromCollectionId && job.fromCollectionId !== job.toCollectionId) {
+                finalColumn = job.toCollectionId;
+              }
+            } else if (job.companyId === parseInt(company.id)) {
+              // Individual move: later jobs win
+              if (job.fromCollectionId !== job.toCollectionId) {
+                finalColumn = job.toCollectionId;
+              }
+            }
+          }
+          return finalColumn !== company.column ? { ...company, column: finalColumn } : company;
+        });
+
+        // Adjust totals by folding jobs sequentially with column redirects.
+        // This preserves correct counts when move-all and individual moves interleave.
+        const optimisticTotals: Record<string, number> = { ...newTotals };
+        const redirect: Record<string, string> = {};
+        const resolve = (col: string): string => {
+          let cur = col;
+          const seen = new Set<string>();
+          while (redirect[cur] && !seen.has(cur)) {
+            seen.add(cur);
+            cur = redirect[cur];
+          }
+          return cur;
+        };
+        for (const job of pendingJobs) {
+          if (job.fromCollectionId === job.toCollectionId) continue;
+          if (job.companyId === 0) {
+            // Move-all: move all count from effective source to effective target
+            const from = resolve(job.fromCollectionId);
+            const to = resolve(job.toCollectionId);
+            if (from !== to) {
+              const countToMove = optimisticTotals[from] ?? 0;
+              optimisticTotals[from] = 0;
+              optimisticTotals[to] = (optimisticTotals[to] ?? 0) + countToMove;
+              // Redirect future references of this source to the target
+              redirect[from] = to;
+            }
+          } else {
+            // Individual move: decrement effective source, increment LITERAL target
+            // Do NOT resolve the target through redirects; this represents moving one item
+            // back into a column that may have previously been redirected by a move-all.
+            const from = resolve(job.fromCollectionId);
+            const to = job.toCollectionId;
+            if (from !== to) {
+              optimisticTotals[from] = Math.max(0, (optimisticTotals[from] ?? 0) - 1);
+              optimisticTotals[to] = (optimisticTotals[to] ?? 0) + 1;
+            }
+          }
+        }
+
+        // Set all state atomically to prevent race conditions
+        setCompanies(optimisticCompanies);
         setOffsetByCollection(newOffsets);
-        setTotalByCollection(newTotals);
+        setTotalByCollection(optimisticTotals);
         setIsLoadingMoreByCollection({});
         setPageByCollection(Object.fromEntries(collections.map(c => [c.id, 1])));
         if (!initialLoadDone) setInitialLoadDone(true);
@@ -200,6 +299,76 @@ function App() {
     loadCompanies();
     return () => abortController.abort();
   }, [collections, debouncedSearchQuery, initialLoadDone]);
+
+  // Poll a job status until it finishes
+  const pollJobUntilDone = useCallback((job: PendingMoveJob) => {
+    const operationId = job.companyId === 0 ? `move-all-${job.fromCollectionId}` : `move-${job.companyId}`;
+    const poll = async () => {
+      try {
+        const status = await getJobStatus(job.jobId);
+        if (status.status === "done") {
+          setPendingJobs(prev => {
+            const updated = prev.filter(j => j.jobId !== job.jobId);
+            // Write updated pending jobs to localStorage
+            writePendingJobsToStorage(updated);
+            return updated;
+          });
+          setPendingOperations(prev => {
+            const next = new Map(prev);
+            next.delete(operationId);
+            return next;
+          });
+          return;
+        }
+        if (status.status === "failed") {
+          // Revert UI
+          if (job.companyId === 0) {
+            // Move-all operation: revert all companies from target back to source
+            setCompanies(prev => prev.map(c =>
+              c.column === job.toCollectionId ? { ...c, column: job.fromCollectionId } : c
+            ));
+            setTotalByCollection(prev => ({
+              ...prev,
+              [job.fromCollectionId]: (prev[job.fromCollectionId] ?? 0) + (prev[job.toCollectionId] ?? 0),
+              [job.toCollectionId]: 0,
+            }));
+          } else {
+            // Individual move operation
+            setCompanies(prev => prev.map(c => (parseInt(c.id) === job.companyId ? { ...c, column: job.fromCollectionId } : c)));
+            setTotalByCollection(prev => ({
+              ...prev,
+              [job.fromCollectionId]: (prev[job.fromCollectionId] ?? 0) + 1,
+              [job.toCollectionId]: Math.max(0, (prev[job.toCollectionId] ?? 0) - 1),
+            }));
+          }
+          setPendingJobs(prev => prev.filter(j => j.jobId !== job.jobId));
+          setPendingOperations(prev => {
+            const next = new Map(prev);
+            next.delete(operationId);
+            return next;
+          });
+          setError("Move failed; reverted.");
+          return;
+        }
+      } catch (e) {
+        // transient; keep polling
+      }
+      setTimeout(poll, 200);
+    };
+    setTimeout(poll, 200);
+  }, []);
+
+  // Start polling for any pending jobs on mount/state hydration
+  useEffect(() => {
+    if (pendingJobs.length === 0) return;
+    for (const job of pendingJobs) {
+      // ensure there is a visible pending operation indicator
+      const operationId = job.companyId === 0 ? `move-all-${job.fromCollectionId}` : `move-${job.companyId}`;
+      setPendingOperations(prev => new Map(prev).set(operationId, true));
+      pollJobUntilDone(job);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingJobs.length]);
 
   // derived: not currently used, but handy for future optimizations
   // const hasMoreByColumn = useMemo(() => {
@@ -249,7 +418,7 @@ function App() {
   // Handler for moving companies between collections
   const handleMoveCompany = useCallback(async (companyId: string, newCollectionId: string) => {
     const movingCompany = companies.find(c => c.id === companyId);
-    const operationId = `move-${companyId}-${Date.now()}`;
+    const operationId = `move-${parseInt(companyId)}`;
     setPendingOperations(prev => new Map(prev).set(operationId, true));
     setError(null);
 
@@ -294,15 +463,21 @@ function App() {
     }
 
     try {
-      // Call backend API
-      await moveCompaniesToCollection([parseInt(companyId)], newCollectionId);
-
-      // Success - remove pending operation
-      setPendingOperations(prev => {
-        const newMap = new Map(prev);
-        newMap.delete(operationId);
-        return newMap;
+      // Enqueue backend job
+      const enqueueRes: EnqueueResponse = await enqueueMoveCompany({
+        company_id: parseInt(companyId),
+        to_collection_id: newCollectionId,
       });
+
+      // Track job and poll until done
+      const job: PendingMoveJob = {
+        jobId: enqueueRes.job_id,
+        companyId: parseInt(companyId),
+        fromCollectionId: fromColumnId ?? newCollectionId,
+        toCollectionId: newCollectionId,
+      };
+      setPendingJobs(prev => [...prev, job]);
+      pollJobUntilDone(job);
     } catch (error) {
       console.error(`Failed to move company:`, error);
       // Rollback on error
@@ -378,14 +553,21 @@ function App() {
     });
 
     try {
-      // Call backend API
-      await moveCompaniesToCollection(Array.from(selectedCompanies), targetCollectionId);
-
-      setPendingOperations(prev => {
-        const newMap = new Map(prev);
-        newMap.delete(operationId);
-        return newMap;
+      // Enqueue bulk move job
+      const enqueueRes: EnqueueResponse = await enqueueBulkMoveCompanies({
+        company_ids: Array.from(selectedCompanies),
+        to_collection_id: targetCollectionId,
       });
+
+      // Track job and poll until done
+      const job: PendingMoveJob = {
+        jobId: enqueueRes.job_id,
+        companyId: Array.from(selectedCompanies)[0], // Use first company ID as representative
+        fromCollectionId: companies.find(c => selectedCompanies.has(parseInt(c.id)))?.column ?? targetCollectionId,
+        toCollectionId: targetCollectionId,
+      };
+      setPendingJobs(prev => [...prev, job]);
+      pollJobUntilDone(job);
     } catch (error) {
       // Rollback on error
       setCompanies(originalData);
@@ -441,16 +623,26 @@ function App() {
     });
 
     try {
-      await moveAllInCollection(sourceColumnId, targetColumnId);
+      // Enqueue move all job
+      const enqueueRes: EnqueueResponse = await enqueueMoveAllCompanies({
+        from_collection_id: sourceColumnId,
+        to_collection_id: targetColumnId,
+      });
+
+      // Track job and poll until done
+      const job: PendingMoveJob = {
+        jobId: enqueueRes.job_id,
+        companyId: 0, // 0 indicates this is a move-all operation
+        fromCollectionId: sourceColumnId,
+        toCollectionId: targetColumnId,
+      };
+      setPendingJobs(prev => [...prev, job]);
+      pollJobUntilDone(job);
+
       // Clear select-all flag for source
       setSelectAllColumns(prev => {
         const next = new Set(prev);
         next.delete(sourceColumnId);
-        return next;
-      });
-      setPendingOperations(prev => {
-        const next = new Map(prev);
-        next.delete(operationId);
         return next;
       });
     } catch (e) {

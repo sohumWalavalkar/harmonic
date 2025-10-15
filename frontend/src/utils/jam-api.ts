@@ -92,7 +92,7 @@ export async function updateCompanyLabels(companyId: number, payload: CompanyLab
     }
 }
 
-// TODO: Implement these functions when backend supports them
+// DEPRECATED: Use jobs API instead for optimistic UI with persistence
 export async function moveCompanyToCollection(companyId: number, collectionId: string): Promise<void> {
     try {
         await axios.post(`${BASE_URL}/companies/${companyId}/move`, {
@@ -104,6 +104,7 @@ export async function moveCompanyToCollection(companyId: number, collectionId: s
     }
 }
 
+// DEPRECATED: Use enqueueBulkMoveCompanies instead for optimistic UI with persistence
 export async function moveCompaniesToCollection(companyIds: number[], collectionId: string): Promise<void> {
     try {
         await axios.post(`${BASE_URL}/companies/bulk-move`, {
@@ -116,6 +117,7 @@ export async function moveCompaniesToCollection(companyIds: number[], collection
     }
 }
 
+// DEPRECATED: Use enqueueMoveAllCompanies instead for optimistic UI with persistence
 export async function moveAllInCollection(sourceCollectionId: string, targetCollectionId: string): Promise<{ moved: number }> {
     try {
         const response = await axios.post(`${BASE_URL}/collections/${sourceCollectionId}/move-all`, {
@@ -124,6 +126,84 @@ export async function moveAllInCollection(sourceCollectionId: string, targetColl
         return response.data;
     } catch (error) {
         console.error('Error moving all companies in collection:', error);
+        throw error;
+    }
+}
+
+// Jobs API
+export interface EnqueueMovePayload {
+    company_id: number;
+    to_collection_id: string;
+}
+
+export interface EnqueueResponse {
+    job_id: number;
+    status: 'queued';
+}
+
+export type JobStatus = 'pending' | 'processing' | 'done' | 'failed';
+
+export interface JobStatusResponse {
+    id: number;
+    status: JobStatus;
+    error?: string;
+}
+
+export async function enqueueMoveCompany(payload: EnqueueMovePayload): Promise<EnqueueResponse> {
+    try {
+        const response = await axios.post(`${BASE_URL}/jobs`, {
+            action: 'MOVE_COMPANY',
+            payload,
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error enqueuing job:', error);
+        throw error;
+    }
+}
+
+export interface EnqueueBulkMovePayload {
+    company_ids: number[];
+    to_collection_id: string;
+}
+
+export interface EnqueueMoveAllPayload {
+    from_collection_id: string;
+    to_collection_id: string;
+}
+
+export async function getJobStatus(jobId: number): Promise<JobStatusResponse> {
+    try {
+        const response = await axios.get(`${BASE_URL}/jobs/${jobId}`);
+        return response.data;
+    } catch (error) {
+        console.error('Error fetching job status:', error);
+        throw error;
+    }
+}
+
+export async function enqueueBulkMoveCompanies(payload: EnqueueBulkMovePayload): Promise<EnqueueResponse> {
+    try {
+        const response = await axios.post(`${BASE_URL}/jobs`, {
+            action: 'BULK_MOVE_COMPANIES',
+            payload,
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error enqueuing bulk move job:', error);
+        throw error;
+    }
+}
+
+export async function enqueueMoveAllCompanies(payload: EnqueueMoveAllPayload): Promise<EnqueueResponse> {
+    try {
+        const response = await axios.post(`${BASE_URL}/jobs`, {
+            action: 'MOVE_ALL_COMPANIES',
+            payload,
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error enqueuing move all job:', error);
         throw error;
     }
 }

@@ -512,8 +512,6 @@ const KanbanBoardComponent = ({
     return <div className="p-4">Loading companies...</div>;
   }
 
-  const hasPendingOperations = pendingOperations.size > 0;
-
   return (
     <div className="w-full">
       {/* Error Display */}
@@ -925,7 +923,6 @@ const KanbanBoardComponent = ({
                       <div className="flex items-center gap-2">
                         <Checkbox
                           checked={selectedCompanies.has(parseInt(company.id))}
-                          disabled={hasPendingOperations}
                           onCheckedChange={(checked) => onCompanySelect(company.id, checked === true)}
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => e.stopPropagation()}

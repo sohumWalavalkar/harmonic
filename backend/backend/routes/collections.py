@@ -66,11 +66,14 @@ def get_company_collection_by_id(
     results = query.offset(offset).limit(limit).all()
     companies = fetch_companies_with_liked(db, [company.id for company in results])
 
+    collection = db.query(database.CompanyCollection).get(collection_id)
+    if not collection:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Collection not found")
+
     return CompanyCollectionOutput(
         id=collection_id,
-        collection_name=db.query(database.CompanyCollection)
-        .get(collection_id)
-        .collection_name,
+        collection_name=collection.collection_name,
         companies=companies,
         total=total_count,
     )
